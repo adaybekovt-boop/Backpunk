@@ -3,16 +3,23 @@ import {atmosphere} from './atmosphere.js'
 import {views} from './views.js'
 import {generate} from './generate.js'
 import {buildScene} from './scene.js'
+import {surfaceTextures} from './render/textures.js'
+import {surfaceMaps} from './material.js'
+import {env} from './render/lighting.js'
+import {quality} from './atmosphere.js'
 
 const query=new URLSearchParams(location.search)
 const seed=query.get('seed')??crypto.randomUUID()
 const world=generate(seed)
 document.title='The Complex · '+seed
-const {scene,fixtures,mounted}=buildScene(world)
-const frames=views(world)
-const renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true})
+const renderer=new THREE.WebGLRenderer({antialias:false,preserveDrawingBuffer:true,powerPreference:'high-performance'})
 renderer.setPixelRatio(Math.min(2,devicePixelRatio))
 document.body.append(renderer.domElement)
+const maps=await surfaceTextures()
+surfaceMaps.albedo.value=maps.albedo
+surfaceMaps.normal.value=maps.normal
+const {scene,fixtures,mounted,bake}=buildScene(world,renderer)
+const frames=views(world)
 const camera=new THREE.OrthographicCamera(-1,1,1,-1,.1,2000)
 const left=Math.min(...world.rooms.map(r=>r.x)),right=Math.max(...world.rooms.map(r=>r.x+r.w))
 const topZ=Math.min(...world.rooms.map(r=>r.z)),bottom=Math.max(...world.rooms.map(r=>r.z+r.d))
@@ -27,7 +34,16 @@ function draw() {
   camera.up.set(-s*Math.cos(angle),Math.sin(angle),-c*Math.cos(angle))
   camera.lookAt(x,0,z)
   camera.updateProjectionMatrix()
-  render(x,z,span,angle,a)
+}
+// Per-frame hooks: animation mixers, game logic. Each gets (delta seconds, elapsed seconds).
+const onFrame=new Set()
+const clock=new THREE.Timer()
+function frame(t){
+  clock.update(t)
+  const dt=Math.min(clock.getDelta(),.1)
+  for(const f of onFrame)f(dt,clock.getElapsed())
+  render(x,z,span,angle,yaw())
+  requestAnimationFrame(frame)
 }
 function home(){
   x=(left+right)/2;z=(topZ+bottom)/2
@@ -81,4 +97,6 @@ addEventListener('keydown',e=>{
   if(e.code==='KeyF')return focus(world.start.x,world.start.z,40,0)
   draw()
 })
-window.complex={world,focus,home,fixtures,frames}
+const built={scene,fixtures,mounted}
+window.complex={world,focus,home,fixtures,frames,scene,camera,renderer,onFrame,bake,env,quality}
+requestAnimationFrame(frame)

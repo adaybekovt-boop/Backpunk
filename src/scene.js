@@ -2,10 +2,12 @@ import * as THREE from 'three'
 import {model} from './props.js'
 import {floorPlan} from './finish.js'
 import {surface,lampGlow} from './material.js'
+import {bakeLight} from './render/bake.js'
+import {setBake} from './render/lighting.js'
 import {RoundedBoxGeometry} from '/node_modules/three/examples/jsm/geometries/RoundedBoxGeometry.js'
 
 // Floor, vertical wall, cut face. Flat colours stay legible without a light rig.
-const palette={
+export const palette={
   common:    ['#b99b54','#f4c53c','#473822'],
   chamber:   ['#c2a362','#f6c43c','#4a3b24'],
   household: ['#ad9263','#d9b065','#47362b'],
@@ -37,7 +39,8 @@ function batch(scene,rounded=false,plan=null) {
     const normals=geo.getAttribute('normal')
     const rgb=[]
     for(let i=0;i<normals.count;i++){
-      const s=.56+.44*Math.max(0,normals.getY(i))+.18*Math.max(0,normals.getZ(i))
+      // Lit materials get their shading from the baked light; flat ones fake it per face.
+      const s=plan?1:.56+.44*Math.max(0,normals.getY(i))+.18*Math.max(0,normals.getZ(i))
       rgb.push(s,s,s)
     }
     geo.setAttribute('color',new THREE.Float32BufferAttribute(rgb,3))
@@ -81,10 +84,12 @@ function slope(scene,r,rise,floor,plan){
   scene.add(ramp)
 }
 
-export function buildScene(world) {
+export function buildScene(world,renderer) {
   const scene=new THREE.Scene()
-  scene.background=new THREE.Color('#191b1a')
+  scene.background=new THREE.Color('#0b0a08')
   const plan=floorPlan(world)
+  const bake=bakeLight(renderer,world,plan,r=>palette[world.areas[r.area].kind][0])
+  setBake(bake)
   const {box,finish}=batch(scene,false,plan)
   const roomStyle=id=>palette[world.areas[world.rooms[id].area].kind]
   const ramps=new Map(world.anomalies.filter(a=>a.kind==='slope').map(a=>[a.room,a]))
@@ -239,5 +244,5 @@ export function buildScene(world) {
   fixtures.visible=false
   const wallLights=mounted.finish()
   wallLights.add(lampGlow(world.lamps))
-  return {scene,fixtures,mounted:wallLights}
+  return {scene,fixtures,mounted:wallLights,bake,plan}
 }

@@ -1,14 +1,62 @@
 import * as THREE from 'three'
+import {env,lit} from './render/lighting.js'
+import {layer} from './render/textures.js'
 
-// A shared procedural finish keeps the same material scale across room seams.
-export const view={value:new THREE.Vector4(0,0,0,0)}
+// view: focus x, z, span and close-up amount. Shared with the baked lighting and haze.
+export const view=env.shot
 export const cameraDir={value:new THREE.Vector2(0,1)}
+export const surfaceMaps={albedo:{value:null},normal:{value:null}}
+
+// Per layer: metres per texture repeat, how much of the photo's own hue survives
+// the district tint, roughness scale, normal strength.
+const params=[
+  ['carpet',1.3,.15,1.0,1.0],
+  ['wallpaper',1.6,.1,.9,.9],
+  ['oldpaper',2.0,.45,.9,1.0],
+  ['checker',1.8,.45,.75,.8],
+  ['pooltile',1.0,.4,.35,.9],
+  ['redplaster',2.2,.35,.8,1.0],
+  ['concrete',2.6,.2,.55,1.0],
+  ['woodfloor',2.4,.7,.8,1.0],
+  ['plaster',2.2,.2,.95,.8],
+  ['linoleum',2.0,.6,.6,.7],
+  ['stone',2.4,.5,.7,.8],
+]
+const glslParams=params.map(([n,tile,own,rough,bump])=>`if(id==${layer[n]})return vec4(${tile.toFixed(2)},${own.toFixed(2)},${rough.toFixed(2)},${bump.toFixed(2)});`).join('\n')
+
+const fragmentPars=`
+varying float role;
+varying vec3 wp;
+varying vec3 faceN;
+uniform sampler2D planMap;
+uniform vec4 frame;
+uniform vec2 forward,planSize;
+vec4 planAt(vec2 xz){vec2 uv=(xz-frame.xy)/frame.zw;return texture2D(planMap,(floor(uv*planSize)+.5)/planSize);}
+uniform highp sampler2DArray surfAlbedo,surfNormal;
+vec3 sfN; float sfRough=.8;
+float hash12(vec2 p){vec3 p3=fract(vec3(p.xyx)*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}
+float n2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+  return mix(mix(hash12(i),hash12(i+vec2(1,0)),f.x),mix(hash12(i+vec2(0,1)),hash12(i+vec2(1,1)),f.x),f.y);}
+float pattern(vec2 p){
+  vec2 t=fract(p*vec2(6.6,4.4))-.5;
+  float leaf=abs(t.x)+abs(t.y)*.75;
+  return smoothstep(.29,.33,leaf)-smoothstep(.37,.40,leaf)+.63*(1.-smoothstep(.0,.15,leaf));
+}
+vec4 layerParams(int id){
+${glslParams}
+  return vec4(2.,.2,.8,1.);
+}
+`
+
+// Floors, walls, columns and fixtures share one material; textures come from two arrays.
 export function surface(plan,props){
-  const material=new THREE.MeshBasicMaterial({vertexColors:true})
+  const material=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.8,metalness:0})
   material.onBeforeCompile=shader=>{
-    Object.assign(shader.uniforms,{planMap:{value:plan.map},frame:{value:plan.frame},shot:view,forward:cameraDir})
-    const layer=props?'const float layerID=0.;':'attribute float layerID;'
-    shader.vertexShader=layer+'varying float role; varying vec3 wp; varying vec3 faceN; uniform vec4 shot; uniform vec2 forward;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+    Object.assign(shader.uniforms,{planMap:{value:plan.map},frame:{value:plan.frame},forward:cameraDir,planSize:{value:new THREE.Vector2(plan.map.image.width,plan.map.image.height)},
+      surfAlbedo:surfaceMaps.albedo,surfNormal:surfaceMaps.normal,shot:view})
+    const layerAttr=props?'const float layerID=0.;':'attribute float layerID;'
+    shader.vertexShader=layerAttr+'varying float role; varying vec3 wp; varying vec3 faceN; uniform vec4 shot; uniform vec2 forward;\n'+
+      shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
       role=layerID;
       wp=(instanceMatrix*vec4(position,1.)).xyz;
@@ -24,105 +72,66 @@ export function surface(plan,props){
       }
       if(role==9. && shot.w>.35)role=-1.;
       if((role==10. || role==11.) && dot(diff,forward)>-shot.z*.26)role=-1.;
+      wp=(instanceMatrix*vec4(transformed,1.)).xyz;
     `)
-    shader.fragmentShader=`
-      varying float role;
-      varying vec3 wp;
-      varying vec3 faceN;
-      uniform sampler2D planMap;
-      uniform vec4 frame,shot;
-      uniform vec2 forward;
-      float hash12(vec2 p) {
-        vec3 p3=fract(vec3(p.xyx)*.1031);
-        p3+=dot(p3,p3.yzx+33.33);
-        return fract((p3.x+p3.y)*p3.z);
-      }
-      float n2(vec2 p){
-        vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
-        return mix(mix(hash12(i),hash12(i+vec2(1,0)),f.x),
-                   mix(hash12(i+vec2(0,1)),hash12(i+vec2(1,1)),f.x),f.y);
-      }
-      float pattern(vec2 p){
-        vec2 t=fract(p*vec2(6.6,4.4))-.5;
-        float leaf=abs(t.x)+abs(t.y)*.75;
-        return smoothstep(.29,.33,leaf)-smoothstep(.37,.40,leaf)
-          +.63*(1.-smoothstep(.0,.15,leaf));
-      }
-    `+shader.fragmentShader.replace('#include <color_fragment>',`
+    shader.fragmentShader=shader.fragmentShader
+      .replace('void main() {',fragmentPars+'\nvoid main() {')
+      .replace('#include <color_fragment>',`
       #include <color_fragment>
       if(role<0.)discard;
-      vec2 uv=(wp.xz-frame.xy)/frame.zw;
-      vec4 ink=texture2D(planMap,uv);
-      float closeup=1.-smoothstep(20.,98.,shot.z);
-      vec3 base=diffuseColor.rgb;
-      float lamp=ink.g;
-      float scale=1.;
-      float height=wp.y;
-      vec2 st=vec2(wp.x+wp.z,wp.y);
-      float grain=hash12(gl_FragCoord.xy)-.5;
-      vec2 q=abs(faceN.y)>.5?wp.xz:st;
-      float patina=(n2(q*1.7)*.52+n2(q*6.)*.3+n2(q*24.)*.18)-.5;
-      float weather=1.+patina*.51+grain*.117;
-      vec3 lightTint=vec3(1.,.92,.76);
-      float sheen=0.;
-      if (${props?'true':'false'}) {
-        scale=(.26+.86*lamp+.35*ink.a)*(.63+.37*smoothstep(.0,.45,wp.y));
-        scale*=.80+.29*n2(q*vec2(6.,65.));
-        sheen=.033*pow(max(dot(normalize(faceN),normalize(vec3(.3,1.,.5))),0.),8.);
-      } else if ((wp.y<.164 && faceN.y>.8) || role==12.) {
-        float finish=1.;
-        if(ink.b>.17 && ink.b<.34){
-          vec2 tile=wp.xz*2.5;
-          finish=.78+.22*mod(floor(tile.x)+floor(tile.y),2.);
-          finish-=.32*step(.95,max(fract(tile.x),fract(tile.y)));
-        } else if (ink.b>.49 && ink.b<.75) {
-          vec2 tile=wp.xz*3.8;
-          finish=.83+.17*hash12(floor(tile));
-          finish-=.35*step(.932,max(fract(tile.x),fract(tile.y)));
-          lightTint=vec3(.76,.92,1.);
-          if(wp.y>.092){
-            finish*=.66+.09*sin(wp.x*17.+sin(wp.z*6.));
-            sheen=.1*pow(ink.g,4.)*(.8+.3*sin(wp.z*60.+3.*n2(wp.xz*10.)));
-          }else sheen=.125*pow(ink.g,5.)*weather;
+      vec3 tint=diffuseColor.rgb;
+      vec4 ink=texture2D(planMap,(wp.xz-frame.xy)/frame.zw);
+      vec3 Nw=normalize(faceN);
+      bool horiz=abs(Nw.y)>.5;
+      bool top=horiz && wp.y>.2 && ${props?'false':'true'} && role!=12.;
+      // Walls read their room's finish from the plan just inside the room.
+      vec4 side=planAt(wp.xz+(horiz?vec2(0.):Nw.xz*.35));
+      int id=int(floor((horiz?side.b:side.g)*255./20.));
+      if(top)id=${layer.concrete};
+      if(${props?"true":"false"})id=${layer.plaster};
+      vec4 P=layerParams(id);
+      vec3 T,B; vec2 st;
+      if(horiz){T=vec3(1.,0.,0.);B=vec3(0.,0.,-1.);st=vec2(wp.x,-wp.z);}
+      else{vec3 h=normalize(vec3(Nw.x,0.,Nw.z));T=normalize(cross(vec3(0.,1.,0.),h));B=vec3(0.,1.,0.);st=vec2(dot(wp,T),wp.y);}
+      vec3 uvw=vec3(st/P.x,float(id));
+      vec4 A=texture(surfAlbedo,uvw);
+      vec3 avg=textureLod(surfAlbedo,uvw,10.).rgb;
+      vec4 Nm=texture(surfNormal,uvw);
+      vec3 detail=A.rgb/max(avg,vec3(.04));
+      float dl=dot(detail,vec3(.3,.59,.11));
+      detail=mix(vec3(dl),detail,P.y);
+      vec3 albedo=tint*clamp(detail,0.,2.5);
+      float ao=mix(1.,A.a,.8);
+      float rough=clamp(Nm.a*P.z,.04,1.);
+      float patina=n2(st*1.3)*.55+n2(st*5.)*.3+n2(st*21.)*.15-.5;
+      if(${props?'false':'true'}){
+        if(top){albedo=vec3(.19,.17,.15)*detail;rough=.92;}
+        else if(horiz){
+          ao*=1.-.78*ink.r;
+          albedo*=1.+patina*.16;
         } else {
-          finish=.89+.11*hash12(floor(wp.xz*1.25));
-          finish+=.25*(hash12(floor(wp.xz*95.))-.5);
-          finish+=.064*sin(wp.x*99.)*sin(wp.z*99.);
-          if(ink.b>.8)finish-=.24*pattern(wp.xz);
+          float h=wp.y;
+          if(id==${layer.wallpaper}){
+            albedo*=1.-.13*pattern(st)-.07*step(.992,fract(st.x*1.1));
+          }
+          albedo*=1.+patina*.22;
+          ao*=1.-.45*exp(-4.*max(0.,h-.18));
+          if(h<.7 && patina<-.08)albedo*=.8;
         }
-        scale=(.13+lamp*.60+ink.a*.53)*finish;
-        scale*=1.-.92*ink.r;
-      } else if(abs(faceN.y)<.35) {
-        float u=wp.x+wp.z;
-        float paper=pattern(st);
-        float pool=step(base.r,base.b+.014)*step(.24,base.g);
-        float lower=1.-.54*exp(-3.*max(0.,height-.12));
-        float edge=1.-.22*smoothstep(2.15,3.01,height);
-        float halo=ink.a*exp(-1.32*abs(height-2.25));
-        float strip=step(.991,fract(u*1.55));
-        scale=(.28+.44*lamp+.52*ink.a+halo*1.16)*lower*edge;
-        scale*=1.-.29*paper-.118*strip;
-        if(pool>.5){
-          scale*=1.-.4*step(.95,max(fract(u*5.),fract(height*5.)));
-          if(abs(height-1.25)<.093) scale*=.37;
-          lightTint=vec3(.8,.95,1.);
-        }
-        if(base.r>base.g*3.2 && abs(height-.91)<.092)base+=vec3(.12,.085,.04);
-        if(height<.66 && patina<-.09) scale*=.74;
-      } else if(height>1.6) {
-        scale=.56;
       }
-      vec3 shaded=base*weather*scale*lightTint+sheen*lightTint;
-      float depth=dot(wp.xz-shot.xy,forward)/max(1.,shot.z);
-      float air=clamp(.011-depth*.089,0.,.105)*shot.w;
-      shaded+=vec3(.88,.65,.35)*(air+.016*ink.a);
-      diffuseColor.rgb=mix(base*(1.-ink.r*.63)*(.76+.43*lamp),shaded,closeup);
-      if(role==7. || role==8. || role==11.)diffuseColor.rgb=vec3(1.,.91,.61);
-      if(role==10.)diffuseColor.rgb=vec3(.18,.13,.08);
-    `)
+      sfN=normalize(T*(Nm.x*2.-1.)*P.w+B*(Nm.y*2.-1.)*P.w+Nw*(Nm.z*2.-1.));
+      sfRough=rough;
+      bakeOcclusion=ao;
+      diffuseColor.rgb=albedo;
+      `)
+      .replace('#include <normal_fragment_maps>','normal=normalize((viewMatrix*vec4(sfN,0.)).xyz);')
+      .replace('#include <roughnessmap_fragment>','float roughnessFactor=sfRough;')
+      .replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
+      if(role==7. || role==8. || role==11.)totalEmissiveRadiance=vec3(1.,.86,.58)*6.;
+      if(role==10.)diffuseColor.rgb=vec3(.05,.04,.03);`)
   }
-  material.customProgramCacheKey=()=>String(props)
-  return material
+  material.customProgramCacheKey=()=>'surface'+String(props)
+  return lit(material,{key:'surface'+props})
 }
 
 // Camera-facing, depth-tested light scatter. Each quad shares the wall's
@@ -157,7 +166,7 @@ export function lampGlow(lamps){
       varying vec3 tint;
       void main(){
         float r=dot(delta,delta);
-        float v=.066*exp(-5.3*r)+.19*exp(-31.*r)+.31*exp(-160.*r);
+        float v=.05*exp(-5.3*r)+.16*exp(-31.*r)+.5*exp(-160.*r);
         gl_FragColor=vec4(tint*gain*v,1.);
       }`
   })
