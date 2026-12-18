@@ -17,9 +17,9 @@ export function createGameRenderer(world, sim, camCtrl, { canvas, assets = creat
   if (!canvas) document.body.append(renderer.domElement)
 
   env.wallCut.value = VIEW.WALL_CUT_HEIGHT
-  quality.tint.setRGB(0.93, 1.0, 0.8)
-  quality.saturation = 0.92
-  quality.exposure = 1.12
+  quality.tint.setRGB(0.86, 1.0, 0.75)
+  quality.saturation = 0.86
+  quality.exposure = 1.3
   const { scene, fixtures, mounted } = buildScene(world, {
     renderer, includeItems: false, includeMarkers: false, lampHeight: VIEW.WALL_CUT_HEIGHT - 0.3,
     lampYaw: THREE.MathUtils.degToRad(VIEW.YAW_DEG)

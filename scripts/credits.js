@@ -6,7 +6,7 @@ const use = {
   oldpaper: 'household and residence walls', checker: 'kitchen floor', pooltile: 'pool floor and walls',
   redplaster: 'red district walls', concrete: 'red district floor, cut wall tops', woodfloor: 'residence floor',
   plaster: 'classroom, gallery and speaker walls', linoleum: 'classroom floor', stone: 'gallery floor',
-  wood: 'logs, prop detail normal, board and locker-room woodwork', metal: 'flag pole and foot',
+  wood: 'logs, prop detail normal, chalkboard frame', metal: 'flag pole and foot',
   fabric: 'hazmat suit and flag cloth normal; mattresses, tarp, speaker covering',
   planks: 'pallets, barricade timber, shelter poles', paintmetal: 'lockers, fridge, gas cylinder, bunk frame, sheet metal',
   veneer: 'kitchen cabinets',

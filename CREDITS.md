@@ -17,7 +17,7 @@ Every third-party asset in `assets/` is CC0 1.0 (public domain dedication): free
 | assets/textures/plaster | [painted_plaster_wall](https://polyhaven.com/a/painted_plaster_wall) | Amal Kumar | CC0 1.0 | classroom, gallery and speaker walls |
 | assets/textures/linoleum | [linoleum_brown](https://polyhaven.com/a/linoleum_brown) | Rob Tuytel | CC0 1.0 | classroom floor |
 | assets/textures/stone | [interior_tiles](https://polyhaven.com/a/interior_tiles) | Charlotte Baglioni | CC0 1.0 | gallery floor |
-| assets/textures/wood | [wood_cabinet_worn_long](https://polyhaven.com/a/wood_cabinet_worn_long) | Dimitrios Savva, Rico Cilliers | CC0 1.0 | logs, prop detail normal, board and locker-room woodwork |
+| assets/textures/wood | [wood_cabinet_worn_long](https://polyhaven.com/a/wood_cabinet_worn_long) | Dimitrios Savva, Rico Cilliers | CC0 1.0 | logs, prop detail normal, chalkboard frame |
 | assets/textures/metal | [metal_plate_02](https://polyhaven.com/a/metal_plate_02) | Rob Tuytel | CC0 1.0 | flag pole and foot |
 | assets/textures/fabric | [fabric_pattern_07](https://polyhaven.com/a/fabric_pattern_07) | Rob Tuytel | CC0 1.0 | hazmat suit and flag cloth normal; mattresses, tarp, speaker covering |
 | assets/textures/planks | [weathered_brown_planks](https://polyhaven.com/a/weathered_brown_planks) | Dimitrios Savva, Rico Cilliers | CC0 1.0 | pallets, barricade timber, shelter poles |

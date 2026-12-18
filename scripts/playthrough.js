@@ -3,7 +3,7 @@ import { existsSync, mkdirSync } from 'node:fs'
 import { once } from 'node:events'
 import { start } from './serve.js'
 
-const outDir = process.env.OUT_DIR || 'screenshots/gameplay'
+const outDir = process.env.OUT_DIR || 'docs/round2'
 mkdirSync(outDir, { recursive: true })
 
 const server = start(0)
@@ -24,9 +24,19 @@ try {
   page.on('pageerror', err => errors.push(err.message))
   page.on('console', msg => { if (msg.type() === 'error') errors.push(msg.text()) })
 
+  // 0. Main menu: Continue is disabled without a save; Settings opens; New game starts
   await page.goto(url + '/?seed=threshold')
-  await page.waitForFunction(() => window.backpunk !== undefined, null, { timeout: 15000 })
-  await page.waitForTimeout(350)
+  await page.waitForFunction(() => window.backpunk !== undefined, null, { timeout: 30000 })
+  await page.waitForTimeout(1500)
+  if (!await page.evaluate(() => document.querySelector('[data-menu="continue"]').classList.contains('off'))) throw new Error('Continue should be disabled without a save')
+  await page.screenshot({ path: `${outDir}/00-main-menu.png` })
+  await page.click('[data-menu="settings"]')
+  await page.waitForTimeout(300)
+  await page.screenshot({ path: `${outDir}/00b-settings.png` })
+  await page.click('[data-menu="back"]')
+  await page.click('[data-menu="new"]')
+  await page.waitForFunction(() => window.backpunk.isPlaying(), null, { timeout: 5000 })
+  await page.waitForTimeout(1200)
 
   // 1. Hover over Base Site #1 so the cursor highlights the selection
   const baseScreen = await page.evaluate(() => {
@@ -49,7 +59,7 @@ try {
   )
   await page.evaluate(() => {
     const b = window.backpunk.sim.state.base
-    window.backpunk.cam.focus(b.x, b.z, 15, false)
+    window.backpunk.cam.focus(b.x, b.z, 18, false)
   })
   await page.waitForTimeout(100)
   await page.screenshot({ path: `${outDir}/02-plant-flag.png` })
@@ -58,7 +68,7 @@ try {
   await page.waitForFunction(() => window.backpunk.sim.state.phase === 'active', null, { timeout: 15000 })
   await page.evaluate(() => {
     const b = window.backpunk.sim.state.base
-    window.backpunk.cam.focus(b.x, b.z, 17, false)
+    window.backpunk.cam.focus(b.x, b.z, 22, false)
     window.backpunk.sim.setSpeed(1)
   })
   await page.waitForTimeout(200)
@@ -85,7 +95,7 @@ try {
   await page.waitForFunction(() => window.backpunk.sim.state.stockpile.items.length >= 1, null, { timeout: 25000 })
   await page.evaluate(() => {
     const b = window.backpunk.sim.state.base
-    window.backpunk.cam.focus(b.x, b.z, 16, false)
+    window.backpunk.cam.focus(b.x, b.z, 22, false)
   })
   await page.waitForTimeout(150)
   await page.screenshot({ path: `${outDir}/05-item-stashed.png` })
@@ -115,7 +125,27 @@ try {
   await page.waitForTimeout(150)
   await page.screenshot({ path: `${outDir}/06-crafted-paused.png` })
 
-  const summary = await page.evaluate(() => window.backpunk.sim.getSnapshot())
+  // 8. Tooltip on a command button, then the pause menu
+  await page.keyboard.press('Space')
+  await page.hover('[data-cmd="rescue"]')
+  await page.waitForTimeout(250)
+  await page.screenshot({ path: `${outDir}/07-tooltip.png` })
+  await page.keyboard.press('Escape')
+  await page.waitForTimeout(400)
+  await page.screenshot({ path: `${outDir}/08-pause-menu.png` })
+
+  // 9. Reload: Continue restores the same expedition
+  const before = await page.evaluate(() => window.backpunk.sim.getSnapshot())
+  await page.goto(url + '/')
+  await page.waitForFunction(() => window.backpunk !== undefined, null, { timeout: 30000 })
+  await page.click('[data-menu="continue"]')
+  await page.waitForFunction(() => window.backpunk.isPlaying(), null, { timeout: 5000 })
+  const after = await page.evaluate(() => window.backpunk.sim.getSnapshot())
+  if (after.structures !== before.structures || after.phase !== 'active' || after.stats.itemsCollected !== before.stats.itemsCollected) throw new Error('Continue did not restore the saved expedition')
+  await page.waitForTimeout(1200)
+  await page.screenshot({ path: `${outDir}/09-continued.png` })
+
+  const summary = after
   if (errors.length) throw new Error('Browser errors:\n' + errors.join('\n'))
   console.log('Playthrough passed with zero errors:', JSON.stringify(summary))
 } finally {

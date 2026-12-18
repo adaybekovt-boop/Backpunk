@@ -14,6 +14,7 @@ const STYLES = `
     font: 13px/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
   canvas { display: block; touch-action: none; cursor: default; }
   .ic { display: block; flex: none; }
+  button { font: inherit; } button:focus { outline: none; } button:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
   #hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; }
   #hud.hidden > :not(#menu):not(#loading) { opacity: 0; pointer-events: none !important; }
   #hud > * { transition: opacity .35s; }

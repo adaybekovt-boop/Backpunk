@@ -323,7 +323,7 @@ function soundScene() {
     units: s.squad.map(u => {
       const r = roomAt(u.x, u.z)
       const moving = (u.path?.length ?? 0) > 0
-      return { id: u.id, x: u.x, z: u.z, animation: moving ? (u.carryItem ? 'carry' : 'run') : u.state, surface: surfaceOf(r ? world.areas[r.area].kind : 'common') }
+      return { id: u.id, x: u.x, z: u.z, animation: u.animation ?? (moving ? (u.carryItem ? 'carry' : 'run') : u.state), surface: surfaceOf(r ? world.areas[r.area].kind : 'common') }
     }),
     fire: s.base ? { x: s.base.x, z: s.base.z, lit: s.phase === 'active' } : null,
     creatures: s.creatures.map(k => ({ id: k.id, x: k.x, z: k.z })),
