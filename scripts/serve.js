@@ -9,6 +9,7 @@ const types={'.js':'text/javascript','.html':'text/html','.json':'application/js
 const allowed=file=>['/index.html','/viewer.html','/node_modules/three/build/three.module.js','/node_modules/three/build/three.core.js'].includes(file)
   || /^\/src\/(?:[a-z0-9-]+\/)?[a-z0-9-]+\.js$/.test(file)
   || /^\/node_modules\/three\/examples\/jsm\/[\w/.-]+\.js$/.test(file)
+  || /^\/vendor\/three\/[\w/.-]+\.js$/.test(file)
   || /^\/assets\/[\w/.-]+\.(?:json|gltf|glb|bin|jpg|png|webp|svg|wav|mp3|ogg|css)$/.test(file)
 
 export function start(port=4173) {

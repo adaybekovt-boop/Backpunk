@@ -1,14 +1,14 @@
 // Static build for any plain file host (Cloudflare Pages: build command `npm run build`, output folder `dist`).
 // Copies the page, the game sources, the assets it loads and the parts of three.js it imports into dist/,
-// with three.js under vendor/ and every URL relative, so dist/ runs from any folder of any host.
+// three.js from vendor/ (see scripts/vendor.js) and every URL relative, so dist/ runs from any folder of any host.
 // No bundler: the browser loads the same ES modules as in development.
-import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { vendorThree } from './vendor.js'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const out = join(root, 'dist')
-const three = join(root, 'node_modules/three')
 const MAX_FILE = 25 * 1024 * 1024 // Cloudflare Pages: 25 MiB per file
 const MAX_FILES = 20000           // Cloudflare Pages (free plan): files per site
 const ASSET_TYPES = /\.(json|gltf|glb|bin|jpg|png|webp|svg|ogg|mp3|wav|css)$/
@@ -19,9 +19,9 @@ mkdirSync(out, { recursive: true })
 const walk = dir => readdirSync(dir).flatMap(n => { const p = join(dir, n); return statSync(p).isDirectory() ? walk(p) : [p] })
 const copy = (from, to = from) => { mkdirSync(dirname(join(out, to)), { recursive: true }); cpSync(join(root, from), join(out, to)) }
 
-// The page, pointed at the vendored three.js.
-const page = readFileSync(join(root, 'index.html'), 'utf8').replaceAll('./node_modules/three/', './vendor/three/')
-if (/(src|href)="\/|"\/node_modules/.test(page)) throw new Error('index.html still has a root-absolute URL')
+// The page. It already loads three.js from vendor/.
+const page = readFileSync(join(root, 'index.html'), 'utf8')
+if (/(src|href)="\/|node_modules/.test(page)) throw new Error('index.html still points at node_modules or a root-absolute URL')
 writeFileSync(join(out, 'index.html'), page)
 
 // Game sources (the world generator runs in the browser too).
@@ -35,21 +35,9 @@ for (const f of sources) {
 // Assets the game loads.
 for (const f of walk(join(root, 'assets'))) if (ASSET_TYPES.test(f) && !f.endsWith('earshot-spec.json')) copy(relative(root, f))
 
-// three.js: the core, and every example module reachable from the game's imports.
-copy('node_modules/three/build/three.module.js', 'vendor/three/build/three.module.js')
-copy('node_modules/three/build/three.core.js', 'vendor/three/build/three.core.js')
-const seen = new Set()
-const importsOf = text => [...text.matchAll(/(?:import|export)\s[^'"]*?from\s*['"]([^'"]+)['"]|import\(\s*['"]([^'"]+)['"]\s*\)/g)].map(m => m[1] ?? m[2])
-function addExample(file) {
-  if (seen.has(file)) return
-  seen.add(file)
-  const text = readFileSync(file, 'utf8')
-  copy(relative(root, file), join('vendor/three', relative(three, file)))
-  for (const spec of importsOf(text)) if (spec.startsWith('.')) addExample(resolve(dirname(file), spec))
-}
-for (const f of sources) for (const spec of importsOf(readFileSync(f, 'utf8'))) {
-  if (spec.startsWith('three/addons/')) addExample(join(three, 'examples/jsm', spec.slice('three/addons/'.length)))
-}
+// three.js: refreshed from node_modules when it is installed, then copied as vendored in the repo.
+if (existsSync(join(root, 'node_modules/three'))) vendorThree()
+for (const f of walk(join(root, 'vendor/three'))) copy(relative(root, f))
 
 // Limits.
 const files = walk(out)

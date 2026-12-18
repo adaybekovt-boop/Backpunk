@@ -4,6 +4,8 @@ import { generate } from './src/generate.js'
 import { createNavigator } from './src/game/pathfinding.js'
 import { createSimulation } from './src/game/sim.js'
 import { ANIMATIONS } from './src/game/config.js'
+import { readFileSync } from 'node:fs'
+import { threeFiles } from './scripts/vendor.js'
 
 function tickUntil(sim, predicate, maxSeconds = 120, dt = 0.1) {
   const steps = Math.ceil(maxSeconds / dt)
@@ -197,4 +199,11 @@ test('a saved game restores into a fresh simulation and plays on identically', (
   for (let i = 0; i < 600; i++) { a.step(0.1); b.step(0.1) }
   assert.deepEqual(b.serialize(), a.serialize())
   assert.equal(createSimulation(generate('kelowna')).restore(saved), false)
+})
+
+test('vendor/three holds exactly the three.js files the game imports, unchanged', () => {
+  for (const rel of threeFiles()) {
+    assert.ok(readFileSync(`vendor/three/${rel}`).equals(readFileSync(`node_modules/three/${rel}`)), `vendor/three/${rel} is stale: run npm run vendor`)
+  }
+  assert.ok(!readFileSync('index.html', 'utf8').includes('node_modules'), 'index.html loads three.js from vendor/')
 })
