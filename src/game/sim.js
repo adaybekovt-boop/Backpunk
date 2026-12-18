@@ -1,9 +1,10 @@
 // Game rules. Plain data in, plain data out: no DOM, no three.js, runs in Node for the tests.
 //
-// The squad runs itself. Each person without an order picks the most useful thing to do from the camp's
-// priorities (food, build, salvage, haul, explore), eats at mealtimes, sleeps when tired and goes back to
-// work. An order (a spot, an item, a survivor, a creature, a trip) makes that person drop everything;
-// when the order is done they return to camp work on their own.
+// The player directs, the squad fills in. An order (go and stay, haul, cook, rescue, a trip...) holds until
+// it is done or the player cancels it: nothing pulls an ordered person away, not hunger, sleep or a
+// creature. Only people with nothing from the player and their Auto-work switch on pick work themselves
+// from the camp's priorities; with the switch off they only eat and sleep, and otherwise wait where they
+// are. Every task carries why it was started (task.why), so the interface can say what and why.
 //
 // Log lines and radio calls are stored as {key, params}: the interface turns them into words in the
 // player's language (i18n.js), so switching language changes them too.
@@ -79,6 +80,7 @@ export function createSimulation(world, { onEvent = () => {} } = {}) {
     morale: MORALE_STUB.START,
     priorities: { ...DEFAULT_PRIORITIES },
     range: 'wide',
+    autoDefault: true,          // Auto-work for people who join later
     meal: { last: null, served: [] }, // last meal time called, ids who ate at it
     threat: { nextAttack: null, warned: false, attacks: 0, signal: null },
     radioPostAt: null,
@@ -125,7 +127,7 @@ export function createSimulation(world, { onEvent = () => {} } = {}) {
       moraleResist: tpl.moraleResist ?? 0, sightBonus: tpl.sightBonus ?? 0,
       belongings: (tpl.belongings ?? []).map(b => ({ ...b })),
       x, z, room, facing: 0, state: 'idle', animation: ANIMATIONS.IDLE, task: null, path: [],
-      mode: 'auto', hunger: 10, tiredness: 8, carryItem: null, workTimer: 0, workDuration: 0,
+      mode: 'auto', auto: true, hunger: 10, tiredness: 8, carryItem: null, workTimer: 0, workDuration: 0,
       skills: { work: 0, carry: 0, dark: 0, nerve: 0 }, xp: 0, level: 0, points: 0,
       far: false, lastRadio: -99, ateAt: null, panic: false, ...extra
     }
@@ -500,6 +502,7 @@ export function createSimulation(world, { onEvent = () => {} } = {}) {
   }
 
   function startJob(unit, job) {
+    job.why = 'work'
     setTask(unit, job, 'auto')
     if (job.type === 'build') {
       const st = state.structures.find(s => s.id === job.structureId)
@@ -534,15 +537,15 @@ export function createSimulation(world, { onEvent = () => {} } = {}) {
     goTo(unit, spot.x, spot.z, st.room)
   }
 
-  function startEat(unit) {
+  function startEat(unit, why = 'hungry') {
     const s = spotNearFire(unit, 1.2)
-    setTask(unit, { type: 'eat', phase: 'go' }, unit.mode === 'order' ? 'order' : 'auto')
+    setTask(unit, { type: 'eat', phase: 'go', why }, unit.mode === 'order' ? 'order' : 'auto')
     goTo(unit, s.x, s.z, state.base.room)
   }
-  function startRest(unit, mode = 'auto') {
+  function startRest(unit, mode = 'auto', why = mode === 'order' ? 'order' : 'tired') {
     const bed = state.structures.filter(s => s.built && buildingDef(s.kind).beds && s.sleepers.length < buildingDef(s.kind).beds)
       .sort((a, b) => buildingDef(b.kind).rest - buildingDef(a.kind).rest)[0]
-    setTask(unit, { type: 'rest', phase: 'go', bedId: bed?.id ?? null }, mode)
+    setTask(unit, { type: 'rest', phase: 'go', bedId: bed?.id ?? null, why }, mode)
     if (bed) {
       bed.sleepers.push(unit.id)
       const spot = workSpot(bed)
@@ -557,8 +560,10 @@ export function createSimulation(world, { onEvent = () => {} } = {}) {
   function think(unit) {
     if (state.phase !== 'active') return
     const mealOpen = mealOpenFor(unit)
-    if (state.stockpile.rations > 0 && (unit.hunger >= FOOD.SNACK_AT || (mealOpen && unit.hunger > FOOD.MEAL_FROM))) return startEat(unit)
-    if (unit.tiredness >= 75) return startRest(unit)
+    if (state.stockpile.rations > 0 && (unit.hunger >= FOOD.SNACK_AT || (mealOpen && unit.hunger > FOOD.MEAL_FROM))) return startEat(unit, mealOpen ? 'meal' : 'hungry')
+    if (unit.tiredness >= 75) return startRest(unit, 'auto', 'tired')
+    // Auto-work off: eat and sleep, otherwise wait right here for the player.
+    if (!unit.auto) return
     // A long trip starts fed and rested.
     const fresh = unit.tiredness < 50 && (unit.hunger < 50 || state.stockpile.rations === 0)
     let best = null
@@ -569,6 +574,7 @@ export function createSimulation(world, { onEvent = () => {} } = {}) {
         if (alert && type !== 'build' && type !== 'salvage' && type !== 'food') continue
         if (workLevel(type) !== lvl) continue
         const job = findJob(unit, type)
+        if (job) job.workType = type
         if (alert && job && job.type !== 'cook' && type === 'food') continue
         if (job && !fresh && jobDistance(job) > CAMP_RADIUS * 2) continue
         if (job && (!best || job.cost < best.cost)) best = job
@@ -576,18 +582,18 @@ export function createSimulation(world, { onEvent = () => {} } = {}) {
     }
     // Everything in range is done: one person scouts beyond it rather than the whole camp sitting idle.
     if (!best && !fresh) {
-      if (unit.hunger >= 50 && state.stockpile.rations > 0) return startEat(unit)
-      if (unit.tiredness >= 50) return startRest(unit)
+      if (unit.hunger >= 50 && state.stockpile.rations > 0) return startEat(unit, 'hungry')
+      if (unit.tiredness >= 50) return startRest(unit, 'auto', 'tired')
     }
     if (!best && fresh && !alert && (state.priorities.explore ?? 0) > 0 && !state.squad.some(u => u !== unit && u.task?.type === 'explore')) {
       const room = nearestUnexplored(unit)
-      if (room != null) best = { type: 'explore', room, phase: 'go', cost: baseDistance(room) }
+      if (room != null) best = { type: 'explore', room, phase: 'go', cost: baseDistance(room), workType: 'explore' }
     }
     if (best) return startJob(unit, best)
     // Nothing to do: sit by the fire and rest a little.
     if (!atCamp(unit) || Math.hypot(unit.x - state.base.fireX, unit.z - state.base.fireZ) > 2.4) {
       const s = spotNearFire(unit, 1.6)
-      setTask(unit, { type: 'idle', phase: 'go' }, 'auto')
+      setTask(unit, { type: 'idle', phase: 'go', why: 'nothing' }, 'auto')
       goTo(unit, s.x, s.z, state.base.room)
     }
   }
@@ -605,13 +611,21 @@ export function createSimulation(world, { onEvent = () => {} } = {}) {
     const unit = getUnit(unitId)
     if (!canOrder(unit)) return false
     dropCarried(unit)
+    task.why = 'order'
     setTask(unit, task, 'order')
     go(unit)
     emit('command', { type: task.type, unitId })
     return true
   }
+  // Go there and stay there until the player says otherwise.
   function commandMove(unitId, x, z) {
-    return order(unitId, { type: 'move', targetX: x, targetZ: z }, u => goTo(u, x, z))
+    return order(unitId, { type: 'hold', x, z, phase: 'go' }, u => goTo(u, x, z))
+  }
+  // Stay right here.
+  function commandHold(unitId) {
+    const unit = getUnit(unitId)
+    if (!canOrder(unit)) return false
+    return order(unitId, { type: 'hold', x: unit.x, z: unit.z, phase: 'stay' }, u => { u.path = [] })
   }
   function commandScavenge(unitId, itemIndex = null) {
     const unit = getUnit(unitId)
@@ -696,14 +710,46 @@ export function createSimulation(world, { onEvent = () => {} } = {}) {
     if (other) { if (other.mode === 'order') return false; endTask(other) }
     return order(unitId, { type: 'cook', kitchenId: st.id, phase: 'go' }, u => goToKitchen(u, u.task))
   }
-  // Back to camp work at once.
-  function commandAuto(unitId) {
+  // Cancel the player's order: the person is free again (Auto-work decides what happens next).
+  function commandCancel(unitId) {
     const unit = getUnit(unitId)
-    if (!unit || state.phase !== 'active') return false
-    if (unit.carryItem && unit.task?.type === 'haul') { unit.mode = 'auto'; return true }
+    if (!unit || state.phase !== 'active' || unit.mode !== 'order') return false
+    if (unit.carryItem && unit.task?.type === 'haul') { unit.mode = 'auto'; unit.task.why = 'finish'; return true }
     setTask(unit, null, 'auto')
     unit.path = []
+    emit('command', { type: 'cancel', unitId })
     return true
+  }
+  const commandAuto = commandCancel
+  // Auto-work switch, per person. Switching it off stops camp work at once (a carried item is delivered
+  // first); the player's own orders are never touched.
+  function setAuto(unitId, on) {
+    const unit = getUnit(unitId)
+    if (!unit) return false
+    unit.auto = Boolean(on)
+    if (!unit.auto && unit.mode === 'auto' && unit.task && unit.task.why === 'work') {
+      if (unit.carryItem) unit.task.why = 'finish'
+      else { setTask(unit, null, 'auto'); unit.path = [] }
+    }
+    return true
+  }
+  // The same switch for the whole camp, and for everyone who joins later.
+  function setAutoAll(on) {
+    state.autoDefault = Boolean(on)
+    for (const u of state.squad) setAuto(u.id, on)
+    return true
+  }
+  // Why a person is doing what they do: order | finish | meal | hungry | tired | work | nothing |
+  // off (Auto-work off, waiting) | threat | fear | setup | joining.
+  function whyOf(u) {
+    if (state.phase === 'founding') return 'setup'
+    if (u.panic) return 'fear'
+    const t = u.task
+    if (!t) return u.auto ? 'nothing' : 'off'
+    if (u.mode === 'order') return 'order'
+    if (t.type === 'move') return 'joining'
+    if (t.type === 'defend') return 'threat'
+    return t.why ?? 'work'
   }
 
   function setPriority(type, level) {
@@ -808,7 +854,7 @@ export function createSimulation(world, { onEvent = () => {} } = {}) {
         const bed = task.bedId != null ? state.structures.find(s => s.id === task.bedId) : null
         const mult = bed ? buildingDef(bed.kind).rest : 1
         unit.tiredness = Math.max(0, unit.tiredness - UNIT_DEFAULTS.REST_RECOVER_PER_SEC * mult * dt)
-      } else if (!task || task.type === 'idle' || task.type === 'eat') {
+      } else if (!task || task.type === 'idle' || task.type === 'eat' || (task.type === 'hold' && task.phase === 'stay')) {
         unit.tiredness = Math.max(0, unit.tiredness - (atCamp(unit) ? 0.5 : -0.08) * dt)
       } else {
         unit.tiredness = Math.min(100, unit.tiredness + UNIT_DEFAULTS.TIRED_ACTIVE_PER_SEC * unit.fatigueMult * dt)
@@ -823,6 +869,11 @@ export function createSimulation(world, { onEvent = () => {} } = {}) {
         if (unit.mode === 'order') radio(unit, line, { name: state.survivors[task.survivorIndex]?.name ?? '' })
       }
       unit.far = far
+      // An order never stops for food or sleep, so the player hears about it once per order.
+      if (unit.mode === 'order' && !task.warned && (unit.hunger >= FOOD.STARVING || unit.tiredness >= 95)) {
+        task.warned = true
+        notify(unit.hunger >= FOOD.STARVING ? 'note.orderHungry' : 'note.orderTired', { who: unit.name }, { tone: 'warn', icon: unit.hunger >= FOOD.STARVING ? 'food' : 'rest' })
+      }
       if (far && unit.mode === 'order' && unit.hunger > 80 && !task.saidHungry) { task.saidHungry = true; radio(unit, 'hungry') }
       if (far && unit.mode === 'order' && unit.tiredness > 85 && !task.saidTired) { task.saidTired = true; radio(unit, 'tired') }
       // Worn out on camp work: drop it and sleep (a carried item is finished first).
@@ -893,6 +944,10 @@ export function createSimulation(world, { onEvent = () => {} } = {}) {
       case 'move':
         if (walk()) endTask(unit)
         return
+      case 'hold':
+        if (task.phase === 'go') { if (walk()) task.phase = 'stay'; return }
+        unit.animation = ANIMATIONS.IDLE
+        return
       case 'eat': {
         if (task.phase === 'go') { if (walk()) { task.phase = 'eating'; unit.workDuration = 0 } return }
         unit.animation = 'sit'
@@ -917,7 +972,7 @@ export function createSimulation(world, { onEvent = () => {} } = {}) {
       case 'rest': {
         if (task.phase === 'go') { if (walk()) task.phase = 'sleep'; return }
         unit.animation = 'rest'
-        if (unit.tiredness <= 8 || (unit.hunger >= FOOD.SNACK_AT + 10 && state.stockpile.rations > 0)) endTask(unit)
+        if (unit.tiredness <= 8 || (unit.mode !== 'order' && unit.hunger >= FOOD.SNACK_AT + 10 && state.stockpile.rations > 0)) endTask(unit)
         return
       }
       case 'haul': {
@@ -1006,9 +1061,12 @@ export function createSimulation(world, { onEvent = () => {} } = {}) {
         if (!st || !st.built || st.cookId !== unit.id) { endTask(unit); return }
         if (task.phase === 'go') { if (walk()) task.phase = 'cooking'; return }
         // Stop for food, sleep, a full stock or, on camp work, at the end of a shift.
+        const ordered = unit.mode === 'order'
         const hungry = state.stockpile.rations > 0 && (unit.hunger >= FOOD.SNACK_AT || (mealOpenFor(unit) && unit.hunger > FOOD.MEAL_FROM))
-        const shiftOver = unit.mode === 'auto' && task.shift >= FOOD.COOK_SHIFT
-        if (hungry || unit.tiredness >= 75 || state.stockpile.rations >= foodCap() || shiftOver) { endTask(unit); return }
+        const shiftOver = task.shift >= FOOD.COOK_SHIFT
+        if (!ordered && (hungry || unit.tiredness >= 75 || state.stockpile.rations >= foodCap() || shiftOver)) { endTask(unit); return }
+        // An ordered cook keeps the kitchen until told otherwise; with the stock full they wait at it.
+        if (state.stockpile.rations >= foodCap()) { st.cooking = false; unit.animation = ANIMATIONS.IDLE; return }
         unit.facing = Math.atan2(st.x - unit.x, st.z - unit.z)
         unit.animation = ANIMATIONS.WORK
         st.cooking = true
@@ -1069,7 +1127,7 @@ export function createSimulation(world, { onEvent = () => {} } = {}) {
           if (!work(unit, dt, UNIT_DEFAULTS.RESCUE_TIME)) return
           sv.status = 'rescued'
           sv.assignedTo = null
-          const newcomer = newPerson({ ...sv, id: `survivor-${sv.index}`, suitColor: '#e4be38' }, sv.x, sv.z, sv.room, { hunger: 45, tiredness: 40, mode: 'auto' })
+          const newcomer = newPerson({ ...sv, id: `survivor-${sv.index}`, suitColor: '#e4be38' }, sv.x, sv.z, sv.room, { hunger: 45, tiredness: 40, mode: 'auto', auto: state.autoDefault })
           newcomer.task = { type: 'move', targetX: state.base.x, targetZ: state.base.z }
           newcomer.state = 'move'
           newcomer.animation = ANIMATIONS.RUN
@@ -1122,7 +1180,7 @@ export function createSimulation(world, { onEvent = () => {} } = {}) {
         emit('meal', {})
         // People busy in camp stop for food; those away eat when back.
         for (const u of state.squad) {
-          if (u.mode === 'auto' && atCamp(u) && !u.carryItem && u.hunger > FOOD.MEAL_FROM && state.stockpile.rations > 0 && u.task?.type !== 'defend' && u.task?.type !== 'eat') startEat(u)
+          if (u.mode === 'auto' && u.auto && u.task?.why === 'work' && atCamp(u) && !u.carryItem && u.hunger > FOOD.MEAL_FROM && state.stockpile.rations > 0 && u.task?.type !== 'defend' && u.task?.type !== 'eat') startEat(u)
         }
       }
     }
@@ -1328,7 +1386,7 @@ export function createSimulation(world, { onEvent = () => {} } = {}) {
   return {
     state, nav, step, serialize, restore, selectBase, setSpeed, togglePause, canAfford,
     canPlace, placeBuilding, removeBuilding,
-    commandMove, commandScavenge, commandFoodTrip, commandSearch, commandRescue, commandRest, commandDefend, commandAuto, commandCook,
+    commandMove, commandScavenge, commandFoodTrip, commandSearch, commandRescue, commandRest, commandDefend, commandAuto, commandCancel, commandHold, commandCook, setAuto, setAutoAll, whyOf,
     setPriority, setPreset, setRange, spendSkill,
     spawnCreature, campSummary, activityKind, daysOfFood, foodCap, baseDistance, isLit, kitchenStatus, kitchenRate,
     footprint, buildings: BUILDINGS

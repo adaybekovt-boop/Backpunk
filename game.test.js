@@ -6,6 +6,7 @@ import { createSimulation } from './src/game/sim.js'
 import { ANIMATIONS } from './src/game/config.js'
 import { readFileSync } from 'node:fs'
 import { threeFiles } from './scripts/vendor.js'
+import { runOrderCheck } from './scripts/order-check.js'
 
 function tickUntil(sim, predicate, maxSeconds = 120, dt = 0.1) {
   const steps = Math.ceil(maxSeconds / dt)
@@ -206,4 +207,12 @@ test('vendor/three holds exactly the three.js files the game imports, unchanged'
     assert.ok(readFileSync(`vendor/three/${rel}`).equals(readFileSync(`node_modules/three/${rel}`)), `vendor/three/${rel} is stale: run npm run vendor`)
   }
   assert.ok(!readFileSync('index.html', 'utf8').includes('node_modules'), 'index.html loads three.js from vendor/')
+})
+
+test('orders hold: a hauler, a parked person and a cook never leave their order; Auto-work off means no camp work', () => {
+  const r = runOrderCheck('threshold')
+  for (const row of Object.values(r.rows)) assert.equal(row.broke, 0, `${row.who} (${row.order}) left the order on ${row.broke} steps`)
+  assert.ok(r.delivered, 'the far item is delivered')
+  assert.ok(r.maxDrift < 0.3, `parked drift ${r.maxDrift}`)
+  assert.ok(r.ok, r.cancelPicked)
 })
