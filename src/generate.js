@@ -1,3 +1,6 @@
+import {partition,roomSizes} from './partition.js'
+import {passagePolicy,walkDistances,sharedHeight} from './routes.js'
+import {addBlindDoors} from './placement.js'
 import {dress} from './interiors.js'
 import { populate } from './populate.js'
 
@@ -25,7 +28,7 @@ function randomSource(seed) {
 const directions = [[1,0], [0,1], [-1,0], [0,-1]]
 const key = (x,z) => x + ',' + z
 const cellSize = 4
-const special = ['residence','household','classroom','playroom','pool','red','gallery','showroom','speaker']
+const special=Object.keys(roomSizes)
 
 // Overlapping footprints along bent spines keep the silhouette connected.
 function footprint({int, roll, pick, shuffle}) {
@@ -55,57 +58,42 @@ function footprint({int, roll, pick, shuffle}) {
   const areas = [{id:0,kind:'chamber'}]
   // Spread anchors over the footprint. Simultaneous flood fill gives each
   // district a single connected region even around re-entrant boundaries.
-  const queue = []
+  const queue = [],anchors=[]
   const kinds = shuffle([...special,...Array(int(8,13)).fill('common')])
   for (const kind of kinds) {
+    // Protect a 2x2 core before the flood. Even a coastal anchor must
+    // admit one full-size room, regardless of subsequent boundary shape.
+    function available(c){
+      if(c.area>=0)return false
+      if(kind==='common')return true
+      return cells.get(key(c.x+1,c.z))?.area===-1 &&
+        cells.get(key(c.x,c.z+1))?.area===-1 &&
+        cells.get(key(c.x+1,c.z+1))?.area===-1
+    }
     let best, score=-1
     for (let j=0; j<90; j++) {
       const c=pick(outer)
-      if (c.area>=0) continue
+      if (!available(c)) continue
       let d=Math.min(18,Math.hypot(c.x,c.z))
-      for (const a of queue) d=Math.min(d,Math.hypot(c.x-a.x,c.z-a.z))
+      for (const a of anchors) d=Math.min(d,Math.hypot(c.x-a.x,c.z-a.z))
       if (d>score) { best=c; score=d }
     }
-    best.area=areas.length
-    areas.push({id:best.area,kind})
-    queue.push(best)
+    best??=outer.find(available)
+    anchors.push(best)
+    const id=areas.length
+    areas.push({id,kind})
+    const side=kind==='common'?1:2
+    for(let i=0;i<side;i++)for(let j=0;j<side;j++){
+      const cell=cells.get(key(best.x+i,best.z+j))
+      cell.area=id
+      queue.push(cell)
+    }
   }
   for (const c of queue) for (const [dx,dz] of shuffle([...directions])) {
     const n=cells.get(key(c.x+dx,c.z+dz))
     if (n && n.area===-1) { n.area=c.area; queue.push(n) }
   }
   return {areas,cells}
-}
-
-function partition(cells,areas,{int,roll,pick}) {
-  const rooms=[]
-  for (const c of [...cells.values()].sort((a,b)=>a.z-b.z || a.x-b.x)) {
-    if (c.room>=0) continue
-    const kind=areas[c.area].kind
-    const free=(x,z)=>{
-      const n=cells.get(key(x,z))
-      return n?.area===c.area && n.room===-1
-    }
-    const sizes = {
-      chamber:[99,99], common:pick([[1,int(3,7)],[int(3,7),1],[int(2,4),int(2,4)]]),
-      classroom:[3,3], playroom:[4,3], pool:[6,5], showroom:[5,4],
-      gallery:[5,6], residence:[2,2], household:[int(2,3),2],
-      speaker:[3,4], red:pick([[1,6],[5,2],[3,3]])
-    }
-    let [maxW,maxD]=sizes[kind]
-    if (roll()<.5) [maxW,maxD]=[maxD,maxW]
-    let w=1,d=1
-    while (w<maxW && free(c.x+w,c.z)) w++
-    if (w===1 && kind!=='chamber') maxD=Math.max(maxD,4)
-    rows: while (d<maxD) {
-      for (let i=0;i<w;i++) if (!free(c.x+i,c.z+d)) break rows
-      d++
-    }
-    const id=rooms.length
-    for (let x=c.x;x<c.x+w;x++) for (let z=c.z;z<c.z+d;z++) cells.get(key(x,z)).room=id
-    rooms.push({id, area:c.area, x:c.x*cellSize,z:c.z*cellSize,w:w*cellSize,d:d*cellSize})
-  }
-  return rooms
 }
 
 // Merge adjacent unit edges into wall runs, keeping shared walls only once.
@@ -141,55 +129,46 @@ function connect(world,edges,{roll,int,pick}) {
   // Randomized spanning tree plus optional shortcuts. Crawls only on loops.
   for (const e of inside.sort((a,b)=>a.cost-b.cost)) {
     const a=find(e.a), b=find(e.b)
-    const kind=areas[rooms[e.a].area].kind
+    const policy=passagePolicy(areas[rooms[e.a].area].kind,areas[rooms[e.b].area].kind)
     const loop=a===b
-    if (loop && roll()>(kind==='common' ? .37 : .2)) continue
+    if (loop && roll()>policy.loopChance) continue
     root[a]=b
     const span=e.end-e.start
     const t=e.start+2+cellSize*int(0,span/cellSize-1)
-    const open=['chamber','common','gallery','pool'].includes(kind)
-    const width=open ? pick([1.8,2.4,3.5,3.8]) : pick([1.1,1.4,2.1])
+    const width=policy.wide ? pick([1.8,2.4,3.5,3.8]) : pick([1.1,1.4,2.1])
     const [x,z]=e.axis==='x' ? [t,e.line] : [e.line,t]
     e.door={id:passages.length,a:e.a,b:e.b,x,z,axis:e.axis,width,kind:'opening',loop}
     passages.push(e.door)
   }
-  const links=rooms.map(()=>[])
-  for (const p of passages) {
-    links[p.a].push(p)
-    links[p.b].push(p)
-  }
-  const centerCost=(r,p)=>Math.abs(r.x+r.w/2-p.x)+Math.abs(r.z+r.d/2-p.z)
   const start=rooms.find(r=>r.area===0)
   world.start={room:start.id,x:start.x+start.w/2,z:start.z+start.d/2}
-  const dist=rooms.map(()=>Infinity)
-  dist[start.id]=0
-  const queue=[start.id]
-  for (const id of queue) for (const p of links[id]) {
-    const j=p.a===id ? p.b:p.a
-    const d=dist[id]+centerCost(rooms[id],p)+centerCost(rooms[j],p)
-    if (d<dist[j]) { dist[j]=d; queue.push(j) }
+  walkDistances(rooms,passages,start.id)
+  for(const p of passages){
+    const depth=Math.max(rooms[p.a].depth,rooms[p.b].depth)
+    if(p.loop && depth>.32 && roll()<depth*.58){
+      p.kind='crawl'; p.width=.9; p.clearance=1.05
+    }
   }
-  const far=Math.max(...dist)
-  if (!Number.isFinite(far)) throw Error('Disconnected footprint')
-  for (const r of rooms) {
-    r.distance=dist[r.id]
-    r.depth=+(r.distance/far).toFixed(4)
-    r.height= r.area===0 ? 4.2 : +(2.85+(roll()-.5)*r.depth*2).toFixed(2)
+  walkDistances(rooms,passages,start.id)
+  for(const r of rooms){
+    const min=areas[r.area].mainRoom===r.id?2.55:1.85
+    r.height=r.area===0?4.2:Math.max(min,+(2.85+(roll()-.5)*r.depth*2).toFixed(2))
+  }
+  for(const p of passages){
+    const lower=Math.min(rooms[p.a].height,rooms[p.b].height)
+    if(p.kind==='opening' && p.width<=2.4 && lower>2.28)p.clearance=Math.min(2.25,lower-.18)
+    p.height=sharedHeight(rooms,p.a,p.b)
   }
   for (const e of edges) {
     const p=e.door
     function wall(lo,hi) {
       if (hi<=lo) return
       const mid=(lo+hi)/2
-      walls.push({a:e.a,b:e.b??null,axis:e.axis,x:e.axis==='x'?mid:e.line,
+      walls.push({id:walls.length,a:e.a,b:e.b??null,height:sharedHeight(rooms,e.a,e.b??null),axis:e.axis,x:e.axis==='x'?mid:e.line,
         z:e.axis==='z'?mid:e.line,length:+(hi-lo).toFixed(3),
         extendStart:lo===e.start,extendEnd:hi===e.end})
     }
     if (!p) { wall(e.start,e.end); continue }
-    const depth=Math.max(rooms[p.a].depth,rooms[p.b].depth)
-    if (p.loop && depth>.32 && roll()<depth*.58) {
-      p.kind='crawl'; p.width=.9; p.clearance=1.05
-    }
     const t=p[p.axis]
     wall(e.start,t-p.width/2)
     wall(t+p.width/2,e.end)
@@ -200,10 +179,11 @@ export function generate(seed) {
   const rng=randomSource(seed)
   const {areas,cells}=footprint(rng)
   const rooms=partition(cells,areas,rng)
-  const world={version:1,seed:String(seed),areas,rooms,passages:[],walls:[],
+  const world={version:2,seed:String(seed),areas,rooms,passages:[],walls:[],
     obstacles:[],items:[],bases:[],survivors:[],lamps:[],anomalies:[]}
   connect(world,boundaries(cells),rng)
-  populate(world,rng)
-  dress(world,rng)
+  const layout=populate(world,rng)
+  dress(world,rng,layout)
+  addBlindDoors(world,layout,rng)
   return world
 }

@@ -103,7 +103,7 @@ export function buildScene(world) {
     const {a,b,x,z,length,axis}=wall
     box.layer=axis==='x'?1:2
     const [floor,side,cap]=roomStyle(a)
-    const h=world.rooms[a].height
+    const h=wall.height
     const strip=(y,w,height,color,extra=0)=>{
       const before=wall.extendStart?extra/2:0, after=wall.extendEnd?extra/2:0
       const span=length+before+after, shift=(after-before)/2
@@ -119,7 +119,7 @@ export function buildScene(world) {
     if (!p.clearance) continue
     box.layer=p.axis==='x'?3:4
     if (p.kind!=='crawl'){
-      const horizontal=p.axis==='x',h=Math.max(p.clearance+.05,world.rooms[p.a].height)
+      const horizontal=p.axis==='x',h=p.height
       box(p.x,p.clearance,p.z,horizontal?p.width+.02:.3,h-p.clearance,horizontal?.3:p.width+.02,roomStyle(p.a)[1])
       box(p.x,h,p.z,horizontal?p.width+.02:.34,.035,horizontal?.34:p.width+.02,roomStyle(p.a)[2])
       for(const sign of [-1,1]){
@@ -128,7 +128,7 @@ export function buildScene(world) {
       }
       continue
     }
-    const h=world.rooms[p.a].height
+    const h=p.height
     const horizontal=p.axis==='x'
     box(p.x,p.clearance,p.z,horizontal?.92:.31,h-p.clearance,horizontal?.31:.92,roomStyle(p.a)[1])
     for(const sign of [-1,1]) box(p.x+(horizontal?0:sign*.42),.025,p.z+(horizontal?sign*.42:0),
@@ -183,7 +183,7 @@ export function buildScene(world) {
     function panel(s,t,y,w,d,h,color) {
       box(a.x+(along?s:t*dir),y,a.z+(along?t*dir:s),along?w:d,h,along?d:w,color)
     }
-    panel(0,.185,0,1.17,.115,2.17,'#553d2d')
+    panel(0,.185,0,1.17,.115,a.height,'#553d2d')
     panel(0,.255,0,.96,.04,2.04,'#975f37')
     panel(.33,.31,.95,.095,.1,.1,'#f8ce7a')
     panel(0,.42,.029,1.12,.51,.02,'#6a513b')
@@ -196,7 +196,7 @@ export function buildScene(world) {
     box(x,.008,z,w-.35,.002,d-.35,'#803921')
   }
   const props=batch(scene,true,plan)
-  for (const item of world.items) furniture(props.box,item)
+  for (const item of world.items) model(props.box,item)
   props.finish()
   // Survey markers represent sites only. No agents or game behaviour.
   box.layer=9
@@ -240,74 +240,4 @@ export function buildScene(world) {
   const wallLights=mounted.finish()
   wallLights.add(lampGlow(world.lamps))
   return {scene,fixtures,mounted:wallLights}
-}
-
-function furniture(box,item) {
-  if(model(box,item))return
-  const {kind,x,z,w,d,h}=item
-  const wood='#895635', metal='#343e3b', leather='#845039', trim='#462f24'
-  const part=(u,v,y,a,b,c,color)=>box(x+u*w,.045+y*h,z+v*d,a*w,c*h,b*d,color)
-
-  switch(kind) {
-    case 'chair': case 'desk': case 'table': case 'bench': {
-      const chair=kind==='chair',top=chair?.45:.86
-      for(const i of [-1,1]) for(const j of [-1,1]) part(.41*i,j*.38,0,.075,.1,top,metal)
-      part(0,0,top,1,1,.13,chair?'#9c452b':'#b97b46')
-      if(chair) {
-        part(0,-.43,.54,1,.16,.46,'#6e3526')
-        part(0,-.34,.65,.83,.06,.29,'#ab5436')
-        part(0,.02,.58,.91,.81,.044,'#bb593b')
-      } else if(kind!=='bench') {
-        part(.18,-.08,1,.34,.57,.025,'#e2d9bb')
-        part(.14,-.09,1.03,.19,.018,.01,metal)
-        part(-.27,.14,1,.08,.38,.04,'#d8ad53')
-      }
-      if(kind==='desk') {
-        part(.17,0,1,.34,.57,.025,'#dfd7b9')
-        part(-.24,.32,0,.44,.34,.55,'#69523a')
-      }
-      break
-    }
-    case 'bed': case 'sofa': {
-      const bed=kind==='bed'
-      part(0,0,0,1,1,.46,trim)
-      part(0,.06,.46,.95,.85,.23,bed?'#d7c499':leather)
-      if(bed) part(-.32,0,.69,.21,.72,.18,'#e9debb')
-      else {
-        part(0,-.38,.45,1,.24,.55,'#68432e')
-        for(const s of [-1,1]) part(.44*s,0,.4,.12,1,.44,'#a7704d')
-        part(0,0,.69,.023,.76,.02,trim)
-      }
-      break
-    }
-    case 'cabinet':
-      part(0,0,0,1,1,1,wood)
-      for(let i=0;i<4;i++) part(0,.5,.12+.23*i,.85,.04,.035,trim)
-      part(0,0,1,.9,.84,.02,'#a97148')
-      for(const s of [-1,1]) {
-        part(.24*s,.525,.5,.43,.06,.44,'#b77d49')
-        part(.08*s,.57,.63,.04,.05,.17,'#e6c685')
-      }
-      break
-    case 'block': part(0,0,0,1,1,1,['#ce573c','#608987','#e2b442'][Math.abs(x+z)%3]); break
-    case 'rations': part(0,0,0,1,1,1,'#a84729');part(0,0,1,.35,1,.03,'#f0d59e');break
-    case 'camera': part(0,0,0,1,1,1,metal);part(0,-.62,.2,.63,.35,.6,'#121917');break
-    case 'speaker':part(0,0,0,1,1,1,'#33312b');part(0,.49,.1,.82,.05,.79,'#151816');break
-    case 'cylinder':
-      for(let i=0;i<8;i++) box(x,.04,z,w*.39,h*.82,d*.94,'#476c66',i*Math.PI/8)
-      part(0,0,.82,.65,.65,.08,'#ced0ac')
-      part(0,0,.9,.23,.23,.08,'#ab8051')
-      part(0,0,.98,.59,.12,.05,'#c13d24');break
-    default:
-      part(0,0,0,1,1,1,metal)
-      for(const side of [-1,1]){
-        part(0,side*.472,.68,.98,.075,.047,'#b09667')
-        part(side*.46,0,.69,.06,.99,.053,'#917f59')
-        part(side*.462,0,1,.07,.99,.027,'#aa996b')
-      }
-      for(const s of [-1,1]) part(s*.32,0,.05,.075,1.04,1,'#a79258')
-      part(0,0,1,.31,.37,.025,'#efd8ab')
-      part(0,.53,.38,.37,.1,.16,'#141c1b')
-      for(const s of [-1,1]) part(.35*s,.53,.43,.12,.06,.27,'#cbc6a3')
-  }
 }
