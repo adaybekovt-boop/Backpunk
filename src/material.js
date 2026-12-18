@@ -116,7 +116,7 @@ export function surface(plan,props){
           T=vec3(1.,0.,0.);B=vec3(0.,0.,-1.);
           Nm=vec4(.5-(hx-h0)*2.,.5+(hz-h0)*2.,1.,0.);
           float near=1.-smoothstep(18.,55.,shot.z);
-          albedo=tint*.55; rough=mix(.5,.09,near); ao=1.; P.w=1.6*near; water=near;
+          albedo=tint*.3; rough=mix(.5,.09,near); ao=1.; P.w=1.6*near; water=near;
         }
         else if(horiz){
           ao*=1.-.78*ink.r;
@@ -140,13 +140,13 @@ export function surface(plan,props){
       .replace('#include <normal_fragment_maps>','normal=normalize((viewMatrix*vec4(sfN,0.)).xyz);')
       .replace('#include <roughnessmap_fragment>','float roughnessFactor=sfRough;')
       .replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
-      if(role==7. || role==8. || role==11.)totalEmissiveRadiance=vec3(1.,.86,.58)*6.;
+      if(role==7. || role==8. || role==11.)totalEmissiveRadiance=vec3(1.,.86,.58)*6.*(1.-.88*step(.5,faceN.y)*smoothstep(.9,.99,toCam.y));
       if(role==10.)diffuseColor.rgb=vec3(.05,.04,.03);
       if(water>.01){
         // Lamps on the far side shimmer across the surface.
         vec2 rip=(sfN.xz)*1.8;
         vec3 lamp=texture2D(bakeIrr,bakeUV(wp.xz+rip+vec2(0.,-1.2))).rgb;
-        totalEmissiveRadiance+=lamp*.06*water*(.4+.6*n2(wp.xz*3.+time*.5));
+        totalEmissiveRadiance+=lamp*.035*water*(.4+.6*n2(wp.xz*3.+time*.5));
       }`)
   }
   material.customProgramCacheKey=()=>'surface'+String(props)

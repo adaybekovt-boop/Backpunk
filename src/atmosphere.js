@@ -84,6 +84,10 @@ export function atmosphere(renderer,scene,camera,mounted){
   }
   return (x,z,span,angle,yaw)=>{
     const amount=1-THREE.MathUtils.smoothstep(span,15,50)
+    // The game camera looks straight down (angle 0) at spans 9-120: keep haze and grade on
+    // at play zoom, fade them out toward the whole-map view.
+    const mood=angle?0:1-THREE.MathUtils.smoothstep(span,60,130)
+    env.mood.value=mood
     view.value.set(x,z,span,angle ? amount:0)
     cameraDir.value.set(Math.sin(yaw),Math.cos(yaw))
     env.toCam.value.set(Math.sin(angle)*Math.sin(yaw),Math.cos(angle),Math.sin(angle)*Math.cos(yaw))
@@ -112,7 +116,7 @@ export function atmosphere(renderer,scene,camera,mounted){
     const u=final.uniforms
     u.bloom.value=src
     u.px.value.set(1/size.x,1/size.y)
-    u.amount.value=angle?amount:0
+    u.amount.value=angle?amount:mood*.8
     u.time.value=env.time.value
     u.bloomGain.value=quality.bloom;u.grain.value=quality.grain;u.exposure.value=quality.exposure
     renderer.setRenderTarget(null)

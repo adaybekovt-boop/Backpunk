@@ -13,6 +13,7 @@ const pairs=[
   ['red','11-red-district','Red district'],
   ['pool','09-tiled-pool','Tiled pool'],
   ['squad','16-outpost','Squad at a base'],
+  ['squadTop','16-outpost','Squad, game camera (straight down)'],
   ['residence','05-residential','Residence'],
   ['classroom','07-classroom','Classroom'],
 ]
@@ -33,7 +34,7 @@ try{
   const shots={}
   for(const [view] of pairs){
     await page.evaluate(v=>window.complex.focus(...window.complex.frames[v]),view)
-    await page.waitForTimeout(view==='squad'?3200:900)
+    await page.waitForTimeout(view.startsWith('squad')?3200:900)
     shots[view]=(await page.screenshot({type:'png'})).toString('base64')
   }
   const sheet=await browser.newPage({viewport:{width:W*2+24,height:H+56}})
@@ -52,7 +53,7 @@ try{
       g.save();g.beginPath();g.rect(0,56,W,H);g.clip();g.drawImage(ri,(W-rw)/2,56+(H-rh)/2,rw,rh);g.restore()
       g.drawImage(gi,W+24,56,W,H)
       g.fillStyle='#ddd';g.font='22px -apple-system,Helvetica,sans-serif'
-      g.fillText('Reference · '+label,12,36);g.fillText('Game (Three.js, seed threshold, game zoom)',W+36,36)
+      g.fillText('Reference · '+label,12,36);g.fillText('Game (Three.js, seed threshold)',W+36,36)
       return c.toDataURL('image/jpeg',.88).split(',')[1]
     },[refData,shots[view],label,W,H])
     writeFileSync(`${out}/${view}.jpg`,Buffer.from(jpg,'base64'))

@@ -32,9 +32,12 @@ function arrayTexture(data,count,srgb){
 export async function surfaceTextures(){
   const n=LAYERS.length, plane=SIZE*SIZE*4
   const albedo=new Uint8Array(plane*n), normal=new Uint8Array(plane*n)
+  // Only request the maps a texture ships with (assets/manifest.json), so no 404s reach the console.
+  const manifest=await (await fetch('/assets/manifest.json')).json()
   await Promise.all(LAYERS.map(async(name,i)=>{
     const base='/assets/textures/'+name+'/'
-    const [a,o,nm,r]=await Promise.all(['albedo','ao','normal','rough'].map(m=>pixels(base+m+'.jpg')))
+    const has=manifest.textures[name]?.maps??['albedo','normal','rough','ao']
+    const [a,o,nm,r]=await Promise.all(['albedo','ao','normal','rough'].map(m=>has.includes(m)?pixels(base+m+'.jpg'):null))
     for(let p=0,q=i*plane;p<plane;p+=4,q+=4){
       albedo[q]=a?a[p]:200;albedo[q+1]=a?a[p+1]:200;albedo[q+2]=a?a[p+2]:200;albedo[q+3]=o?o[p]:255
       normal[q]=nm?nm[p]:128;normal[q+1]=nm?nm[p+1]:128;normal[q+2]=nm?nm[p+2]:255;normal[q+3]=r?r[p]:200

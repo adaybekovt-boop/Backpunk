@@ -30,6 +30,9 @@ export async function squad(complex){
     if(replant>6){replant=0;planter.actions['plant-flag'].reset().play()}
   })
   frames.squad=[x+.4,z+.2,7.5,.95,.55]
+  // The game's own camera: straight down, orthographic, default span 44, closest 9.
+  frames.squadTop=[x+.4,z+.2,14,0,0]
+  frames.squadGame=[x,z,44,0,0]
   focus(...frames.squad)
   return {fire,flag,people:[sitter,worker,planter,carrier,runner]}
 }

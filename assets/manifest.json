@@ -6,7 +6,13 @@
    "authors": [
     "ambientCG (Lennart Demes)"
    ],
-   "license": "CC0 1.0"
+   "license": "CC0 1.0",
+   "maps": [
+    "albedo",
+    "normal",
+    "rough",
+    "ao"
+   ]
   },
   "wallpaper": {
    "id": "Wallpaper001C",
@@ -14,7 +20,12 @@
    "authors": [
     "ambientCG (Lennart Demes)"
    ],
-   "license": "CC0 1.0"
+   "license": "CC0 1.0",
+   "maps": [
+    "albedo",
+    "normal",
+    "rough"
+   ]
   },
   "oldpaper": {
    "id": "decrepit_wallpaper",
@@ -22,7 +33,13 @@
    "authors": [
     "Rob Tuytel"
    ],
-   "license": "CC0 1.0"
+   "license": "CC0 1.0",
+   "maps": [
+    "albedo",
+    "normal",
+    "rough",
+    "ao"
+   ]
   },
   "checker": {
    "id": "floor_tiles_06",
@@ -30,7 +47,13 @@
    "authors": [
     "Rob Tuytel"
    ],
-   "license": "CC0 1.0"
+   "license": "CC0 1.0",
+   "maps": [
+    "albedo",
+    "normal",
+    "rough",
+    "ao"
+   ]
   },
   "pooltile": {
    "id": "rounded_square_tiled_wall",
@@ -38,7 +61,13 @@
    "authors": [
     "Charlotte Baglioni"
    ],
-   "license": "CC0 1.0"
+   "license": "CC0 1.0",
+   "maps": [
+    "albedo",
+    "normal",
+    "rough",
+    "ao"
+   ]
   },
   "redplaster": {
    "id": "red_plaster_weathered",
@@ -46,7 +75,13 @@
    "authors": [
     "Amal Kumar"
    ],
-   "license": "CC0 1.0"
+   "license": "CC0 1.0",
+   "maps": [
+    "albedo",
+    "normal",
+    "rough",
+    "ao"
+   ]
   },
   "concrete": {
    "id": "concrete_floor_worn_001",
@@ -55,7 +90,13 @@
     "Dimitrios Savva",
     "Rico Cilliers"
    ],
-   "license": "CC0 1.0"
+   "license": "CC0 1.0",
+   "maps": [
+    "albedo",
+    "normal",
+    "rough",
+    "ao"
+   ]
   },
   "woodfloor": {
    "id": "wood_floor_worn",
@@ -63,7 +104,13 @@
    "authors": [
     "Dimitrios Savva"
    ],
-   "license": "CC0 1.0"
+   "license": "CC0 1.0",
+   "maps": [
+    "albedo",
+    "normal",
+    "rough",
+    "ao"
+   ]
   },
   "plaster": {
    "id": "painted_plaster_wall",
@@ -71,7 +118,13 @@
    "authors": [
     "Amal Kumar"
    ],
-   "license": "CC0 1.0"
+   "license": "CC0 1.0",
+   "maps": [
+    "albedo",
+    "normal",
+    "rough",
+    "ao"
+   ]
   },
   "linoleum": {
    "id": "linoleum_brown",
@@ -79,7 +132,13 @@
    "authors": [
     "Rob Tuytel"
    ],
-   "license": "CC0 1.0"
+   "license": "CC0 1.0",
+   "maps": [
+    "albedo",
+    "normal",
+    "rough",
+    "ao"
+   ]
   },
   "stone": {
    "id": "interior_tiles",
@@ -87,7 +146,13 @@
    "authors": [
     "Charlotte Baglioni"
    ],
-   "license": "CC0 1.0"
+   "license": "CC0 1.0",
+   "maps": [
+    "albedo",
+    "normal",
+    "rough",
+    "ao"
+   ]
   },
   "wood": {
    "id": "wood_cabinet_worn_long",
@@ -96,7 +161,13 @@
     "Dimitrios Savva",
     "Rico Cilliers"
    ],
-   "license": "CC0 1.0"
+   "license": "CC0 1.0",
+   "maps": [
+    "albedo",
+    "normal",
+    "rough",
+    "ao"
+   ]
   },
   "metal": {
    "id": "metal_plate_02",
@@ -104,7 +175,13 @@
    "authors": [
     "Rob Tuytel"
    ],
-   "license": "CC0 1.0"
+   "license": "CC0 1.0",
+   "maps": [
+    "albedo",
+    "normal",
+    "rough",
+    "ao"
+   ]
   },
   "fabric": {
    "id": "fabric_pattern_07",
@@ -112,7 +189,12 @@
    "authors": [
     "Rob Tuytel"
    ],
-   "license": "CC0 1.0"
+   "license": "CC0 1.0",
+   "maps": [
+    "normal",
+    "rough",
+    "ao"
+   ]
   }
  },
  "models": {

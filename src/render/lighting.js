@@ -5,7 +5,8 @@ import * as THREE from 'three'
 export const env={
   bakeIrr:{value:null},bakeDir:{value:null},bakeBounce:{value:null},
   bakeFrame:{value:new THREE.Vector4(0,0,1,1)},
-  shot:{value:new THREE.Vector4(0,0,15,1)},     // focus x, z, span (m), close-up amount 0..1
+  shot:{value:new THREE.Vector4(0,0,15,1)},
+  mood:{value:0},                                 // haze strength for the straight-down camera, 0..1     // focus x, z, span (m), close-up amount 0..1
   toCam:{value:new THREE.Vector3(0,1,0)},       // unit vector from scene toward the camera
   time:{value:0},
   fog:{value:new THREE.Vector4(.9,.032,.022,.018)}, // density, base colour rgb (linear)
@@ -34,6 +35,7 @@ uniform vec4 fireP[4];
 uniform vec3 fireC[4];
 uniform float bakeK;
 uniform vec4 bakeFrame,shot,fog;
+uniform float mood;
 uniform vec3 toCam,ambient;
 uniform float time,bounceGain,lift;
 varying vec3 vBakeWP;
@@ -44,7 +46,8 @@ float hazeNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
 vec2 bakeUV(vec2 xz){return (xz-bakeFrame.xy)/bakeFrame.zw;}
 // Dense, slow haze. Thicker away from the focus and below it, lit from inside by the baked light.
 vec3 applyHaze(vec3 col,vec3 wp){
-  if(shot.w<.001)return col;
+  float k=max(shot.w,mood);
+  if(k<.001)return col;
   vec3 focus=vec3(shot.x,0.,shot.y);
   float behind=max(0.,-dot(wp-focus,toCam));
   float rad=length(wp.xz-shot.xy)/max(shot.z,1.);
@@ -54,7 +57,7 @@ vec3 applyHaze(vec3 col,vec3 wp){
   float amount=1.-exp(-fog.x*depth*(.62+.76*n));
   vec3 lit=texture2D(bakeBounce,bakeUV(wp.xz)).rgb;
   vec3 haze=fog.yzw*(.7+.6*n)+lit*.035*(.5+n);
-  return mix(col,haze,clamp(amount,0.,.97)*shot.w);
+  return mix(col,haze,clamp(amount,0.,.97)*k);
 }
 `
 
@@ -100,7 +103,10 @@ export function lit(material,{haze=true,key='',lift=false}={}){
         baked.direction=normalize((viewMatrix*vec4(Lw,0.)).xyz);
         baked.visible=true;
         RE_Direct(baked,geometryPosition,geometryNormal,geometryViewDir,geometryClearcoatNormal,material,reflectedLight);
-        irradiance+=texture2D(bakeBounce,uv).rgb*bounceGain+ambient;
+        vec3 bounceLight=texture2D(bakeBounce,uv).rgb*bounceGain;
+        irradiance+=bounceLight+ambient;
+        // No environment map: metals and glossy tops reflect the room's own bounce light.
+        radiance+=bounceLight*1.8+ambient*3.;
         // Fires: wall-aware point lights, marched through the same wall map as the bake.
         for(int i=0;i<4;i++){
           vec3 F=fireP[i].xyz-vBakeWP;

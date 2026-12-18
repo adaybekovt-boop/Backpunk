@@ -7,7 +7,7 @@ const types={'.js':'text/javascript','.html':'text/html','.json':'application/js
   '.bin':'application/octet-stream','.jpg':'image/jpeg','.png':'image/png'}
 // Served paths: the page, project sources, three.js and its example modules, and the CC0 assets.
 const allowed=file=>['/index.html','/node_modules/three/build/three.module.js','/node_modules/three/build/three.core.js'].includes(file)
-  || /^\/src\/(?:[a-z]+\/)?[a-z]+\.js$/.test(file)
+  || /^\/src\/(?:[a-z0-9-]+\/)?[a-z0-9-]+\.js$/.test(file)
   || /^\/node_modules\/three\/examples\/jsm\/[\w/.-]+\.js$/.test(file)
   || /^\/assets\/[\w/.-]+\.(?:json|gltf|bin|jpg|png)$/.test(file)
 

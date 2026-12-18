@@ -75,7 +75,8 @@ async function texture([name, source, id]) {
   const dir = join(root, 'textures', name)
   await mkdir(dir, { recursive: true })
   const meta = source === 'polyhaven' ? await polyhavenTexture(name, id, dir) : await ambientTexture(name, id, dir)
-  manifest.textures[name] = { id, ...meta }
+  const maps = ['albedo', 'normal', 'rough', 'ao'].filter(m => existsSync(join(dir, m + '.jpg')))
+  manifest.textures[name] = { id, ...meta, maps }
   console.log('texture', name, id)
 }
 

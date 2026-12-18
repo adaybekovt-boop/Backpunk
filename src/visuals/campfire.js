@@ -12,8 +12,19 @@ const time={value:0}
 const flameVS=`
 varying vec2 vUv;
 void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`
+// Camera-facing flame for the straight-down game camera, where the crossed planes are edge-on.
+const billboardVS=`
+varying vec2 vUv;
+void main(){
+  vUv=uv;
+  vec4 c=modelViewMatrix*vec4(0.,.12,0.,1.);
+  c.xy+=position.xy;
+  gl_Position=projectionMatrix*c;
+}`
 const flameFS=`
 uniform float time,seed,power;
+uniform vec3 toCam;
+uniform float facing;
 varying vec2 vUv;
 float h(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
@@ -28,7 +39,8 @@ void main(){
   vec3 hot=vec3(1.,.82,.45),mid=vec3(1.,.42,.08),cool=vec3(.55,.08,.01);
   vec3 c=mix(hot,mid,smoothstep(.1,.45,p.y+turb*.2));
   c=mix(c,cool,smoothstep(.45,.85,p.y+turb*.3));
-  gl_FragColor=vec4(c*a*power,1.);
+  float view=smoothstep(.8,.97,toCam.y);
+  gl_FragColor=vec4(c*a*power*mix(1.-view,view,facing),1.);
 }`
 const emberVS=`
 attribute float seed;
@@ -75,8 +87,8 @@ function logs(){
     group.add(m)
   }
   // Glowing coals in the middle.
-  const coals=new THREE.Mesh(new THREE.CircleGeometry(.26,16).rotateX(-Math.PI/2),
-    new THREE.MeshBasicMaterial({color:new THREE.Color(1.8,.45,.08)}))
+  const coals=new THREE.Mesh(new THREE.CircleGeometry(.2,16).rotateX(-Math.PI/2),
+    new THREE.MeshBasicMaterial({color:new THREE.Color(1.2,.3,.05)}))
   coals.position.y=.06
   group.add(coals)
   return {group,charred}
@@ -106,12 +118,21 @@ export class Campfire{
     this.object.add(group)
     this.flames=[]
     for(let i=0;i<3;i++){
-      const m=new THREE.ShaderMaterial({uniforms:{time,seed:{value:i*.37},power:{value:1.5}},vertexShader:flameVS,fragmentShader:flameFS,
+      const m=new THREE.ShaderMaterial({uniforms:{time,seed:{value:i*.37},power:{value:1.5},toCam:env.toCam,facing:{value:0}},vertexShader:flameVS,fragmentShader:flameFS,
         transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide})
       const f=new THREE.Mesh(new THREE.PlaneGeometry(.8,1.35),m)
       f.position.y=.06+.675
       f.rotation.y=i*Math.PI/3
       f.renderOrder=3
+      this.flames.push(f)
+      this.object.add(f)
+    }
+    {
+      const m=new THREE.ShaderMaterial({uniforms:{time,seed:{value:.71},power:{value:1.6},toCam:env.toCam,facing:{value:1}},
+        vertexShader:billboardVS,fragmentShader:flameFS,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false})
+      const f=new THREE.Mesh(new THREE.PlaneGeometry(.7,1.1).translate(0,.5,0),m)
+      f.frustumCulled=false
+      f.renderOrder=4
       this.flames.push(f)
       this.object.add(f)
     }

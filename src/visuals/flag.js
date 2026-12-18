@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import {lit,blobShadow} from '../render/lighting.js'
+import {lit,blobShadow,env} from '../render/lighting.js'
 import {detailTexture} from '../render/textures.js'
 
 // Base flag: steel pole on a weighted foot, cloth that waves in the vent draft.
@@ -61,7 +61,11 @@ export class Flag{
     this.cloth.scale.y=.35+.65*t
     return this
   }
-  update(dt,elapsed){time.value=elapsed}
+  update(dt,elapsed){
+    time.value=elapsed
+    // Seen from straight above a real flag is a line: lean the cloth toward the camera instead.
+    this.cloth.rotation.x=-THREE.MathUtils.smoothstep(env.toCam.value.y,.85,.99)*1.1
+  }
   dispose(){this.object.removeFromParent()}
 }
 export const createFlag=opts=>new Flag(opts)
