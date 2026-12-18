@@ -13,7 +13,7 @@ export function start(port=4173) {
     }
     const file=path==='/'?'/index.html':path
     if(!['/index.html','/node_modules/three/examples/jsm/geometries/RoundedBoxGeometry.js','/node_modules/three/build/three.module.js',
-        '/node_modules/three/build/three.core.js'].includes(file) && !/^\/src\/[a-z]+\.js$/.test(file))
+        '/node_modules/three/build/three.core.js'].includes(file) && !/^\/src\/([a-z0-9-]+\/)?[a-z0-9-]+\.js$/.test(file))
       return res.writeHead(404).end()
     try {
       const data=await readFile(new URL('..'+file,import.meta.url))

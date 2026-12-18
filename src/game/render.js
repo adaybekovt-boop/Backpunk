@@ -4,11 +4,11 @@ import { atmosphere } from '../atmosphere.js'
 import { ANIMATIONS, FOG_STUB } from './config.js'
 import { createPlaceholderAssets } from './assets.js'
 
-export function createGameRenderer(world, sim, camCtrl, { assets = createPlaceholderAssets() } = {}) {
-  const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true })
+export function createGameRenderer(world, sim, camCtrl, { canvas, assets = createPlaceholderAssets() } = {}) {
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true })
   renderer.setPixelRatio(Math.min(2, devicePixelRatio))
   renderer.setSize(innerWidth, innerHeight)
-  document.body.append(renderer.domElement)
+  if (!canvas) document.body.append(renderer.domElement)
 
   const { scene, fixtures, mounted } = buildScene(world, { includeItems: false, includeMarkers: false })
   const renderPass = atmosphere(renderer, scene, camCtrl.camera, mounted)
