@@ -113,14 +113,6 @@
     "Rob Tuytel"
    ],
    "license": "CC0 1.0"
-  },
-  "rubber": {
-   "id": "rubber_tiles",
-   "source": "https://polyhaven.com/a/rubber_tiles",
-   "authors": [
-    "Amal Kumar"
-   ],
-   "license": "CC0 1.0"
   }
  },
  "models": {
@@ -277,16 +269,6 @@
    "license": "CC0 1.0",
    "file": "models/stone_fire_pit/stone_fire_pit.gltf",
    "polycount": 3887
-  },
-  "metal_tool_chest": {
-   "source": "https://polyhaven.com/a/metal_tool_chest",
-   "authors": [
-    "Yann Kervran",
-    "John Hutcheson"
-   ],
-   "license": "CC0 1.0",
-   "file": "models/metal_tool_chest/metal_tool_chest.gltf",
-   "polycount": 14576
   },
   "WoodenTable_01": {
    "source": "https://polyhaven.com/a/WoodenTable_01",

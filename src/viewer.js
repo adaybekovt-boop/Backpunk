@@ -3,10 +3,9 @@ import {atmosphere} from './atmosphere.js'
 import {views} from './views.js'
 import {generate} from './generate.js'
 import {buildScene} from './scene.js'
-import {surfaceTextures} from './render/textures.js'
-import {surfaceMaps} from './material.js'
 import {env} from './render/lighting.js'
 import {quality} from './atmosphere.js'
+import {loadVisuals,createVisuals} from './visuals/index.js'
 
 const query=new URLSearchParams(location.search)
 const seed=query.get('seed')??crypto.randomUUID()
@@ -14,11 +13,10 @@ const world=generate(seed)
 document.title='The Complex · '+seed
 const renderer=new THREE.WebGLRenderer({antialias:false,preserveDrawingBuffer:true,powerPreference:'high-performance'})
 renderer.setPixelRatio(Math.min(2,devicePixelRatio))
+renderer.info.autoReset=false
 document.body.append(renderer.domElement)
-const maps=await surfaceTextures()
-surfaceMaps.albedo.value=maps.albedo
-surfaceMaps.normal.value=maps.normal
-const {scene,fixtures,mounted,bake}=buildScene(world,renderer)
+await loadVisuals()
+const {scene,fixtures,mounted,bake}=buildScene(world,{renderer})
 const frames=views(world)
 const camera=new THREE.OrthographicCamera(-1,1,1,-1,.1,2000)
 const left=Math.min(...world.rooms.map(r=>r.x)),right=Math.max(...world.rooms.map(r=>r.x+r.w))
@@ -42,6 +40,7 @@ function frame(t){
   clock.update(t)
   const dt=Math.min(clock.getDelta(),.1)
   for(const f of onFrame)f(dt,clock.getElapsed())
+  renderer.info.reset()
   render(x,z,span,angle,yaw())
   requestAnimationFrame(frame)
 }
@@ -99,4 +98,6 @@ addEventListener('keydown',e=>{
 })
 const built={scene,fixtures,mounted}
 window.complex={world,focus,home,fixtures,frames,scene,camera,renderer,onFrame,bake,env,quality}
+window.complex.visuals=createVisuals(window.complex)
+if(query.get('demo')==='squad')(await import('./visuals/demo.js')).squad(window.complex)
 requestAnimationFrame(frame)

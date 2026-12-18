@@ -1,9 +1,9 @@
 import * as THREE from 'three'
-import {model} from './props.js'
 import {floorPlan} from './finish.js'
 import {surface,lampGlow} from './material.js'
 import {bakeLight} from './render/bake.js'
 import {setBake} from './render/lighting.js'
+import {itemLayer} from './visuals/items.js'
 import {RoundedBoxGeometry} from '/node_modules/three/examples/jsm/geometries/RoundedBoxGeometry.js'
 
 // Floor, vertical wall, cut face. Flat colours stay legible without a light rig.
@@ -84,7 +84,11 @@ function slope(scene,r,rise,floor,plan){
   scene.add(ramp)
 }
 
-export function buildScene(world,renderer) {
+// renderer: the WebGLRenderer that will draw the scene (the light bake runs on its GPU context).
+// includeItems: world items as instanced CC0 models (call loadVisuals() first).
+// includeMarkers: survey markers for base sites, survivors and the start.
+export function buildScene(world,{renderer,includeItems=true,includeMarkers=true}={}) {
+  if(!renderer?.isWebGLRenderer)throw Error('buildScene(world,{renderer}) needs the WebGLRenderer: lighting is baked on its GPU context')
   const scene=new THREE.Scene()
   scene.background=new THREE.Color('#0b0a08')
   const plan=floorPlan(world)
@@ -152,10 +156,13 @@ export function buildScene(world,renderer) {
       box(x,.009,z,w+.42,.035,d+.42,'#71948d')
       box(x,.044,z,w+.30,.05,d+.30,'#e0e5d5')
       box(x,.05,z,w,.05,d,'#376f72')
-      box(x,.1,z,w-.38,.01,d-.38,'#539e9d')
-      box(x,.11,z,w-1.2,.01,d-1.2,'#498f91')
+      box.layer=13
+      box(x,.1,z,w-.38,.01,d-.38,'#2f6f70')
+      box.layer=0
       for (let k=0;k<3;k++) box(x-w/2+.19+k*.29,.13,z, .29,.025,2.3,'#8fc4bc')
-      for (let k=2;k<d-1;k+=2) box(x,.125,z-d/2+k,w-2,.007,.075,'#397f82')
+      box.layer=13
+      for (let k=2;k<d-1;k+=2) box(x,.112,z-d/2+k,w-2,.002,.075,'#173c3f')
+      box.layer=0
       continue
     }
     const pillar=(w,d)=>{
@@ -200,26 +207,26 @@ export function buildScene(world,renderer) {
     box(x,.006,z,w-.22,.002,d-.22,'#b58a48')
     box(x,.008,z,w-.35,.002,d-.35,'#803921')
   }
-  const props=batch(scene,true,plan)
-  for (const item of world.items) model(props.box,item)
-  props.finish()
-  // Survey markers represent sites only. No agents or game behaviour.
-  box.layer=9
-  for (const b of world.bases) {
-    box(b.x,0,b.z,.16,2.5,.16,'#414136')
-    box(b.x+.65,2.44,b.z,1.29,.09,.76,'#f4e6ba')
-    box(b.x+.65,2.54,b.z,.62,.02,.49,'#467359')
+  if (includeItems) scene.add(itemLayer(world))
+  if (includeMarkers) {
+    // Survey markers represent sites only. No agents or game behaviour.
+    box.layer=9
+    for (const b of world.bases) {
+      box(b.x,0,b.z,.16,2.5,.16,'#414136')
+      box(b.x+.65,2.44,b.z,1.29,.09,.76,'#f4e6ba')
+      box(b.x+.65,2.54,b.z,.62,.02,.49,'#467359')
+    }
+    for(const s of world.survivors) {
+      box(s.x,.025,s.z,1.1,.07,1.1,'#71392b')
+      box(s.x,.10,s.z,.23,.02,.79,'#ffecd1')
+      box(s.x,.10,s.z,.79,.02,.23,'#ffecd1')
+    }
+    box.layer=9
+    const {x,z}=world.start
+    box(x,.012,z,2.4,.03,2.4,'#544d37')
+    box(x,.042,z,2,.03,2,'#f7da91')
+    box(x,.072,z,1.4,.03,1.4,'#ab4027')
   }
-  for(const s of world.survivors) {
-    box(s.x,.025,s.z,1.1,.07,1.1,'#71392b')
-    box(s.x,.10,s.z,.23,.02,.79,'#ffecd1')
-    box(s.x,.10,s.z,.79,.02,.23,'#ffecd1')
-  }
-  box.layer=9
-  const {x,z}=world.start
-  box(x,.012,z,2.4,.03,2.4,'#544d37')
-  box(x,.042,z,2,.03,2,'#f7da91')
-  box(x,.072,z,1.4,.03,1.4,'#ab4027')
   finish()
   const lights=batch(scene), mounted=batch(scene,false,plan)
   for (const l of world.lamps) {

@@ -18,7 +18,7 @@ const url='http://127.0.0.1:'+server.address().port
 const browser=await chromium.launch({
   executablePath:process.env.BROWSER_PATH||'/Applications/Brave Browser.app/Contents/MacOS/Brave Browser',
   headless:!flag('headed',false),
-  args:['--use-angle=metal','--enable-gpu','--ignore-gpu-blocklist','--disable-gpu-vsync','--disable-frame-rate-limit']})
+  args:['--use-angle=metal','--enable-gpu','--ignore-gpu-blocklist',...(flag('vsync')?[]:['--disable-gpu-vsync','--disable-frame-rate-limit'])]})
 const errors=[]
 try{
   const page=await browser.newPage({viewport:{width:w,height:h},deviceScaleFactor:Number(flag('dpr',1))})

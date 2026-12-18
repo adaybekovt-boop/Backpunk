@@ -6,10 +6,10 @@ import * as THREE from 'three'
 //   runtime can rebuild one virtual lamp per texel and keep normal maps and highlights.
 // bounce: a wall-aware blur of reflected light, tinted by the floor below.
 export const TINTS={
-  fluorescent:[1.0,.80,.50,16],
+  fluorescent:[1.0,.86,.58,26],
   warm:[1.0,.70,.40,14],
   cool:[.72,.86,1.0,13],
-  red:[1.0,.20,.10,15],
+  red:[1.0,.46,.34,13],
 }
 const tint=t=>TINTS[t]||TINTS.fluorescent
 
@@ -38,7 +38,7 @@ function occupancy(world,frame,k,width,height){
 function albedoPlan(world,frame,k,width,height,floorColor){
   const data=new Uint8Array(width*height*4)
   for(const r of world.rooms){
-    const c=new THREE.Color(floorColor(r)).convertSRGBToLinear()
+    const c=new THREE.Color(floorColor(r))
     const i0=Math.floor((r.x-frame.x)*k),j0=Math.floor((r.z-frame.y)*k)
     for(let j=j0;j<j0+r.d*k;j++)for(let i=i0;i<i0+r.w*k;i++){
       const p=(j*width+i)*4
@@ -86,14 +86,15 @@ const direct=`
     return v;
   }
   void main(){
-    vec2 axis=vGlow.a>.5?vec2(0.,1.):vec2(1.,0.);
+    vec2 axis=mod(vGlow.a,2.)>.5?vec2(0.,1.):vec2(1.,0.);
     float H=vLamp.y;
     vec3 e=vec3(0.);
     for(int s=-1;s<=1;s++){
       vec2 l=vLamp.xz+axis*float(s)*.5;
       vec2 r=l-p;
       float d2=dot(r,r)+H*H;
-      float fall=H*H/(d2*d2);
+      float c=H/sqrt(d2);
+      float fall=c*c*(vGlow.a>1.5?1.:c)/d2;   // ceiling panels throw a tighter pool than wall lamps
       float edge=1.-smoothstep(vLamp.w*.7,vLamp.w,length(r));
       e+=vGlow.rgb*fall*edge*visible(p,l)/3.;
     }
@@ -141,7 +142,7 @@ export function bakeLight(renderer,world,plan,floorColor){
     const [r,g,b,power]=tint(l.tint)
     const scale=l.mount?.55:1
     lampAttr.set([x,l.y,z,l.mount?7:10],i*4)
-    glowAttr.set([r*power*scale,g*power*scale,b*power*scale,l.axis==='x'?0:1],i*4)
+    glowAttr.set([r*power*scale,g*power*scale,b*power*scale,(l.axis==='x'?0:1)+(l.mount?2:0)],i*4)
   })
   const uniforms={occ:{value:occ},frame:{value:frame},k:{value:k},mode:{value:0}}
   const material=new THREE.ShaderMaterial({uniforms,vertexShader:quad,fragmentShader:direct,

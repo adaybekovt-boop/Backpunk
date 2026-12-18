@@ -29,13 +29,12 @@ export const details = [
   ['wood', 'polyhaven', 'wood_cabinet_worn_long'],
   ['metal', 'polyhaven', 'metal_plate_02'],
   ['fabric', 'polyhaven', 'fabric_pattern_07'],
-  ['rubber', 'polyhaven', 'rubber_tiles'],
 ]
 export const models = [
   'sofa_03', 'Sofa_01', 'ArmChair_01', 'CoffeeTable_01', 'Television_01', 'wooden_bookshelf_worn',
   'steel_frame_shelves_01', 'dining_table', 'dining_chair_02', 'SchoolDesk_01', 'SchoolChair_01',
   'metal_office_desk', 'painted_wooden_bench', 'cardboard_box_01', 'drawer_cabinet',
-  'vintage_video_camera', 'stone_fire_pit', 'metal_tool_chest', 'WoodenTable_01',
+  'vintage_video_camera', 'stone_fire_pit', 'WoodenTable_01',
 ]
 
 async function json(url) { const r = await fetch(url, H); if (!r.ok) throw Error(url + ' ' + r.status); return r.json() }
@@ -98,4 +97,4 @@ async function model(id) {
 for (const t of [...surfaces, ...details]) await texture(t)
 for (const m of models) await model(m)
 await writeFile(join(root, 'manifest.json'), JSON.stringify(manifest, null, 1))
-console.log('wrote assets/manifest.json')
+console.log('wrote assets/manifest.json; run node scripts/credits.js to refresh CREDITS.md')

@@ -11,20 +11,31 @@ export const env={
   fog:{value:new THREE.Vector4(.9,.032,.022,.018)}, // density, base colour rgb (linear)
   bounceGain:{value:.55},
   ambient:{value:new THREE.Color(.006,.0052,.0042)},
+  lift:{value:.006},
+  bakeOcc:{value:null},bakeK:{value:4},
+  // Up to four dynamic fires: position + reach, colour * intensity. Fixed count, no recompiles.
+  fireP:{value:[0,1,2,3].map(()=>new THREE.Vector4(0,-100,0,1))},
+  fireC:{value:[0,1,2,3].map(()=>new THREE.Vector3())},
 }
+export const MAX_FIRES=4
 
 export function setBake(bake){
   env.bakeIrr.value=bake.irradiance
   env.bakeDir.value=bake.direction
   env.bakeBounce.value=bake.bounce
   env.bakeFrame.value.copy(bake.frame)
+  env.bakeOcc.value=bake.occupancy
+  env.bakeK.value=bake.k
 }
 
 const pars=`
-uniform sampler2D bakeIrr,bakeDir,bakeBounce;
+uniform sampler2D bakeIrr,bakeDir,bakeBounce,bakeOcc;
+uniform vec4 fireP[4];
+uniform vec3 fireC[4];
+uniform float bakeK;
 uniform vec4 bakeFrame,shot,fog;
 uniform vec3 toCam,ambient;
-uniform float time,bounceGain;
+uniform float time,bounceGain,lift;
 varying vec3 vBakeWP;
 float bakeOcclusion=1.;
 float hazeHash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
@@ -39,17 +50,19 @@ vec3 applyHaze(vec3 col,vec3 wp){
   float rad=length(wp.xz-shot.xy)/max(shot.z,1.);
   vec2 drift=vec2(time*.05,time*.031);
   float n=hazeNoise(wp.xz*.21+drift)*.6+hazeNoise(wp.xz*.63-drift*1.7)*.4;
-  float depth=behind*.075+smoothstep(.22,1.05,rad)*1.9+max(0.,wp.y-2.4)*.05;
+  float depth=.1+behind*.1+smoothstep(.15,.85,rad)*2.4+max(0.,wp.y-2.4)*.06;
   float amount=1.-exp(-fog.x*depth*(.62+.76*n));
   vec3 lit=texture2D(bakeBounce,bakeUV(wp.xz)).rgb;
-  vec3 haze=fog.yzw*(.8+.5*n)+lit*.011*(.55+.9*n);
+  vec3 haze=fog.yzw*(.7+.6*n)+lit*.035*(.5+n);
   return mix(col,haze,clamp(amount,0.,.97)*shot.w);
 }
 `
 
 // Adds baked lighting and haze to a MeshStandardMaterial (or anything built on its shader).
 // The baked light acts as one virtual lamp per texel, so normal maps and roughness respond to it.
-export function lit(material,{haze=true,key=''}={}){
+export function lit(material,{haze=true,key='',lift=false}={}){
+  if(material.userData.lit)return material
+  material.userData.lit=true
   const prev=material.onBeforeCompile
   material.onBeforeCompile=(shader,renderer)=>{
     prev?.call(material,shader,renderer)
@@ -88,16 +101,35 @@ export function lit(material,{haze=true,key=''}={}){
         baked.visible=true;
         RE_Direct(baked,geometryPosition,geometryNormal,geometryViewDir,geometryClearcoatNormal,material,reflectedLight);
         irradiance+=texture2D(bakeBounce,uv).rgb*bounceGain+ambient;
+        // Fires: wall-aware point lights, marched through the same wall map as the bake.
+        for(int i=0;i<4;i++){
+          vec3 F=fireP[i].xyz-vBakeWP;
+          float fd=length(F);
+          if(fireC[i].r<=0. || fd>fireP[i].w)continue;
+          vec2 a=vBakeWP.xz+gW.xz*.2,b=fireP[i].xz;
+          float vis=1.;
+          for(int s=1;s<24;s++){
+            vec2 qq=mix(a,b,float(s)/24.);
+            vis*=1.-texture2D(bakeOcc,bakeUV(qq)).r;
+          }
+          IncidentLight fl;
+          float win=1.-smoothstep(fireP[i].w*.6,fireP[i].w,fd);
+          fl.color=fireC[i]*vis*win/(fd*fd+.35);
+          fl.direction=normalize((viewMatrix*vec4(F,0.)).xyz);
+          fl.visible=true;
+          RE_Direct(fl,geometryPosition,geometryNormal,geometryViewDir,geometryClearcoatNormal,material,reflectedLight);
+        }
       }`)
       .replace('#include <lights_fragment_end>',`
       #include <lights_fragment_end>
       reflectedLight.indirectDiffuse*=bakeOcclusion;
+      ${lift?'reflectedLight.indirectDiffuse+=diffuseColor.rgb*lift;':''}
       reflectedLight.directDiffuse*=mix(1.,bakeOcclusion,.6);`)
       .replace('#include <fog_fragment>',`#include <fog_fragment>
       ${haze?'gl_FragColor.rgb=applyHaze(gl_FragColor.rgb,vBakeWP);':''}`)
   }
   const prevKey=material.customProgramCacheKey?.bind(material)
-  material.customProgramCacheKey=()=>(prevKey?prevKey():'')+'|lit'+key+haze
+  material.customProgramCacheKey=()=>(prevKey?prevKey():'')+'|lit'+key+haze+lift
   return material
 }
 

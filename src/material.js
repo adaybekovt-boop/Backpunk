@@ -10,7 +10,7 @@ export const surfaceMaps={albedo:{value:null},normal:{value:null}}
 // Per layer: metres per texture repeat, how much of the photo's own hue survives
 // the district tint, roughness scale, normal strength.
 const params=[
-  ['carpet',1.3,.15,1.0,1.0],
+  ['carpet',.9,.2,1.0,1.7],
   ['wallpaper',1.6,.1,.9,.9],
   ['oldpaper',2.0,.45,.9,1.0],
   ['checker',1.8,.45,.75,.8],
@@ -33,7 +33,7 @@ uniform vec4 frame;
 uniform vec2 forward,planSize;
 vec4 planAt(vec2 xz){vec2 uv=(xz-frame.xy)/frame.zw;return texture2D(planMap,(floor(uv*planSize)+.5)/planSize);}
 uniform highp sampler2DArray surfAlbedo,surfNormal;
-vec3 sfN; float sfRough=.8;
+vec3 sfN; float sfRough=.8; float water=0.;
 float hash12(vec2 p){vec3 p3=fract(vec3(p.xyx)*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}
 float n2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
   return mix(mix(hash12(i),hash12(i+vec2(1,0)),f.x),mix(hash12(i+vec2(0,1)),hash12(i+vec2(1,1)),f.x),f.y);}
@@ -100,19 +100,32 @@ export function surface(plan,props){
       vec3 detail=A.rgb/max(avg,vec3(.04));
       float dl=dot(detail,vec3(.3,.59,.11));
       detail=mix(vec3(dl),detail,P.y);
+      if(id==${layer.carpet})detail=1.+(detail-1.)*2.4;
+      if(id==${layer.wallpaper})detail=1.+(detail-1.)*1.5;
       vec3 albedo=tint*clamp(detail,0.,2.5);
       float ao=mix(1.,A.a,.8);
       float rough=clamp(Nm.a*P.z,.04,1.);
       float patina=n2(st*1.3)*.55+n2(st*5.)*.3+n2(st*21.)*.15-.5;
       if(${props?'false':'true'}){
         if(top){albedo=vec3(.19,.17,.15)*detail;rough=.92;}
+        else if(role==13.){
+          vec2 q=wp.xz*1.7; float t=time*.35;
+          float h0=n2(q+vec2(t,.3*t))+.5*n2(q*2.3-vec2(.6*t,t));
+          float hx=n2(q+vec2(.05,0)+vec2(t,.3*t))+.5*n2((q+vec2(.05,0))*2.3-vec2(.6*t,t));
+          float hz=n2(q+vec2(0,.05)+vec2(t,.3*t))+.5*n2((q+vec2(0,.05))*2.3-vec2(.6*t,t));
+          T=vec3(1.,0.,0.);B=vec3(0.,0.,-1.);
+          Nm=vec4(.5-(hx-h0)*2.,.5+(hz-h0)*2.,1.,0.);
+          float near=1.-smoothstep(18.,55.,shot.z);
+          albedo=tint*.55; rough=mix(.5,.09,near); ao=1.; P.w=1.6*near; water=near;
+        }
         else if(horiz){
           ao*=1.-.78*ink.r;
           albedo*=1.+patina*.16;
+          if(id==${layer.carpet})albedo*=.82+.36*n2(wp.xz*.33)+.1*n2(wp.xz*2.1);
         } else {
           float h=wp.y;
           if(id==${layer.wallpaper}){
-            albedo*=1.-.13*pattern(st)-.07*step(.992,fract(st.x*1.1));
+            albedo*=1.-.2*pattern(st)-.08*step(.992,fract(st.x*1.1));
           }
           albedo*=1.+patina*.22;
           ao*=1.-.45*exp(-4.*max(0.,h-.18));
@@ -128,7 +141,13 @@ export function surface(plan,props){
       .replace('#include <roughnessmap_fragment>','float roughnessFactor=sfRough;')
       .replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
       if(role==7. || role==8. || role==11.)totalEmissiveRadiance=vec3(1.,.86,.58)*6.;
-      if(role==10.)diffuseColor.rgb=vec3(.05,.04,.03);`)
+      if(role==10.)diffuseColor.rgb=vec3(.05,.04,.03);
+      if(water>.01){
+        // Lamps on the far side shimmer across the surface.
+        vec2 rip=(sfN.xz)*1.8;
+        vec3 lamp=texture2D(bakeIrr,bakeUV(wp.xz+rip+vec2(0.,-1.2))).rgb;
+        totalEmissiveRadiance+=lamp*.06*water*(.4+.6*n2(wp.xz*3.+time*.5));
+      }`)
   }
   material.customProgramCacheKey=()=>'surface'+String(props)
   return lit(material,{key:'surface'+props})

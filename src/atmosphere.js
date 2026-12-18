@@ -3,7 +3,7 @@ import {view,cameraDir} from './material.js'
 import {env} from './render/lighting.js'
 
 // Render settings the game can change at runtime (see docs/visuals.md).
-export const quality={scale:1,samples:4,bloom:.55,grain:.045,exposure:1.35}
+export const quality={scale:1,samples:4,bloom:.5,grain:.016,exposure:1.0}
 
 const passVS='varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}'
 const downFS=`
@@ -43,10 +43,10 @@ void main(){
   col=aces(col);
   float l=dot(col,vec3(.299,.587,.114));
   col=mix(vec3(l),col,.86);                                  // muted, filmic
-  col=mix(col,col*vec3(1.04,1.0,.9),.6);                     // warm, slightly green-yellow cast
+  col*=vec3(.98,1.0,.86);                                   // yellow-olive cast
   col+=vec3(.012,.010,.007)*(1.-l);                          // lifted, smoky blacks
   float vig=smoothstep(.95,.18,length(c*vec2(1.05,1.)));
-  col*=mix(1.,.38+.62*vig,.35+.55*amount);
+  col*=mix(1.,.22+.78*vig,.4+.55*amount);
   float g=hash(gl_FragCoord.xy+fract(time*7.31)*311.)-.5;
   col+=g*grain*(1.-.6*l);
   gl_FragColor=vec4(clamp(col,0.,1.),1.);
