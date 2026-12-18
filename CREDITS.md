@@ -89,7 +89,10 @@ Authored for this game with Blender 5.3 run headless: `/Applications/Blender.app
 | Flames, embers, smoke, coals, logs | src/visuals/campfire.js | Shaders and primitives; the stone ring is Poly Haven stone_fire_pit |
 | Base structures: barricade wall, camp shelter, noise jammer | src/visuals/structures.js | Composed at load from the Blender parts above and the Poly Haven props marked in the models table; build stages, status light and lantern glow are code |
 | Box layouts of every item kind | src/props.js | Only shown while the models are still loading |
-| Wallpaper motif, water ripples, haze, film grain | src/material.js, src/render/lighting.js, src/atmosphere.js | Procedural shaders |
+| Interface icons, 57 in one style | src/game/icons.js | Drawn as SVG paths for this game; no icon font or icon pack |
+| Interface: menu, top bar, command panel, person card | src/game/ui.js | HTML and CSS; system fonts only, no font files |
+| Selection rings, camp-site markers, route dots | src/visuals/markers.js | Shaders and primitives |
+| Wallpaper motif, floor stains, cut wall tops, water ripples, haze, film grain | src/material.js, src/render/lighting.js, src/atmosphere.js | Procedural shaders |
 
 ## AI-generated assets
 

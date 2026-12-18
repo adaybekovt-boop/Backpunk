@@ -613,7 +613,6 @@ def cylinder():
     lathe([(r * .66, 1.19), (r * .72, 1.2), (r * .72, 1.235), (r * .66, 1.245), (r * .6, 1.235), (r * .6, 1.2), (r * .66, 1.19)], 'plain:darksteel', 20)
     lathe([(r * 1.012, .55), (r * 1.012, .68)], 'plain:white', 20)                    # label band
     box(0, -r * 1.02, .58, .07, .003, .07, 'plain:warning', 0, rot=(0, 45, 0))
-    # A second, smaller bottle leaning against the first, so the pair fills the catalogue footprint.
     finish('cylinder')
 
 
@@ -810,5 +809,5 @@ if __name__ == '__main__':
     argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
     for name in (argv or BUILD):
         bpy.ops.wm.read_factory_settings(use_empty=True)
-        rnd.seed(hash(name) % 1000 if False else sum(map(ord, name)))
+        rnd.seed(sum(map(ord, name)))
         BUILD[name]()

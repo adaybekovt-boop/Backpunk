@@ -98,20 +98,12 @@ export function createGameAssets(fallback={}){
     }
   }
 
-  // Readability badge kept from the placeholder: food and equipment read at a glance from above.
-  const badge={food:'#70c462',equipment:'#6cb4e8'}
-  const badgeGeometry=new THREE.RingGeometry(.32,.44,20).rotateX(-Math.PI/2)
   function createGameItem(item){
     const root=new THREE.Group()
     const model=createItem(item.kind,{scale:item.scale??1})
     model.rotation.y=(item.turn??0)*Math.PI/2
     root.add(model)
     root.position.set(item.x,0,item.z)
-    if(badge[item.category]){
-      const b=new THREE.Mesh(badgeGeometry,new THREE.MeshBasicMaterial({color:badge[item.category],transparent:true,opacity:.65,depthWrite:false}))
-      b.position.y=.035
-      root.add(b)
-    }
     return {root}
   }
 

@@ -110,11 +110,14 @@ class Shape:
         else:
             t = unit(np.gradient(pts, axis=0))
         ref = np.asarray(ref, float)
-        n = ref[None] - (t @ ref)[:, None] * t
-        bad = np.linalg.norm(n, axis=1) < 1e-4
-        if bad.any():
-            alt = np.array([1., 0, 0]) if abs(ref[0]) < .9 else np.array([0, 1., 0])
-            n[bad] = alt[None] - (t[bad] @ alt)[:, None] * t[bad]
+        if ref.ndim == 2:                                   # one reference direction per point
+            n = ref - (t * ref).sum(1, keepdims=True) * t
+        else:
+            n = ref[None] - (t @ ref)[:, None] * t
+            bad = np.linalg.norm(n, axis=1) < 1e-4
+            if bad.any():
+                alt = np.array([1., 0, 0]) if abs(ref[0]) < .9 else np.array([0, 1., 0])
+                n[bad] = alt[None] - (t[bad] @ alt)[:, None] * t[bad]
         n = unit(n)
         b = np.cross(t, n)
         a = np.linspace(0, 2 * np.pi, seg, endpoint=False)
