@@ -169,14 +169,20 @@ export function salvageYield(item) {
 //   foodCap: extra rations the stock can hold; meal: hunger a meal takes away (kitchen)
 //   bench: dismantling speed and one extra material per item; light: lamp radius (m)
 //   jam: jammer radius (m); radio: a radio post (contact at any distance, survivor calls)
+// Taking a building down is squad work (half its build time) and gives every material back. Moving one
+// costs nothing: it goes up again at the new spot in half its build time.
 //   cook: rations a kitchen makes per in-game day while one person works in it (Hands skill adds to it)
 export const BUILDINGS = Object.freeze([
   { kind: 'wall', cat: 'defense', cost: { wood: 2 }, time: 2.2, size: [1.9, 0.9], hp: 90, defense: true },
   { kind: 'cratewall', cat: 'defense', cost: { wood: 3, metal: 1 }, time: 3.2, size: [2.1, 0.9], hp: 160, defense: true },
   { kind: 'scrapwall', cat: 'defense', cost: { metal: 3, parts: 1 }, time: 4.0, size: [2.2, 1.0], hp: 260, defense: true },
+  // Houses: from a single cot to a dormitory. More beds cost more; comfier ones lift morale.
   { kind: 'cot', cat: 'rest', cost: { wood: 2, plastic: 1 }, time: 2.0, size: [2.0, 1.0], hp: 60, beds: 1, rest: 1.6 },
+  { kind: 'den', cat: 'rest', cost: { wood: 4 }, time: 2.8, size: [2.5, 1.9], hp: 110, beds: 2, rest: 1.7, morale: 0.03 },
+  { kind: 'lounge', cat: 'rest', cost: { wood: 2, plastic: 4 }, time: 3.0, size: [2.8, 2.0], hp: 80, beds: 2, rest: 1.8, morale: 0.14 },
   { kind: 'house', cat: 'rest', cost: { wood: 3, metal: 2 }, time: 3.4, size: [2.2, 1.9], hp: 120, beds: 2, rest: 2.0, morale: 0.08 },
   { kind: 'bunks', cat: 'rest', cost: { wood: 5, metal: 2, plastic: 1 }, time: 4.6, size: [2.4, 1.2], hp: 140, beds: 4, rest: 2.2, morale: 0.1 },
+  { kind: 'dorm', cat: 'rest', cost: { wood: 8, metal: 5, plastic: 2 }, time: 7.0, size: [3.8, 2.6], hp: 200, beds: 8, rest: 2.2, morale: 0.12 },
   { kind: 'bench', cat: 'work', cost: { wood: 3, metal: 1 }, time: 2.8, size: [1.8, 1.0], hp: 90, bench: true },
   { kind: 'pantry', cat: 'food', cost: { wood: 2, plastic: 2 }, time: 2.6, size: [1.6, 0.8], hp: 80, foodCap: 15 },
   { kind: 'kitchen', cat: 'food', cost: { wood: 3, metal: 2, parts: 1 }, time: 3.4, size: [2.0, 1.0], hp: 100, cook: 6, meal: 80, morale: 0.04 },

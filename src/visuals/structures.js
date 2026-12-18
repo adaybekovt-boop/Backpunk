@@ -54,6 +54,36 @@ const DEF={
     [2,'cardboard_box_01',[-1.0,0,.5],[0,.3,0],.9],
     [3,'metal_jerrycan_green',[1.05,0,.45],[0,-.6,0],1],
   ]},
+  // Crate den: crates stacked into walls, a plank roof over the back, a day bed under it.
+  den:{extras:[
+    [0,'wooden_crate_02',[-1.0,0,-.2],[0,0,0],.95],
+    [0,'wooden_crate_02',[1.0,0,-.2],[0,0,0],.95],
+    [1,'vintage_day_bed',[0,0,-.42],[0,0,0],.86],
+    [2,'wooden_crate_02',[-1.0,.44,-.25],[0,.06,0],.95],
+    [2,'wooden_crate_02',[1.0,.44,-.22],[0,-.05,0],.95],
+    [3,'board',[0,.89,-.5],[-P/2,0,.02],.62],
+    [4,'cardboard_box_01',[-.55,0,.6],[0,.4,0],.9],
+    [4,'wooden_lantern_01',[.62,0,.62],[0,.5,0],.9],
+  ]},
+  // Sofa corner: an old sofa and an armchair round a coffee table. Soft, so it lifts morale most.
+  lounge:{extras:[
+    [0,'Sofa_01',[-.45,0,-.5],[0,0,0],1],
+    [1,'ArmChair_01',[.95,0,-.2],[0,-.7,0],.95],
+    [2,'CoffeeTable_01',[-.35,0,.42],[0,0,0],.6],
+    [3,'wooden_lantern_01',[-.15,.31,.42],[0,.5,0],.8],
+    [3,'cardboard_box_01',[1.05,0,.65],[0,.3,0],.8],
+  ]},
+  // Dormitory: two bunk beds, lockers and boxes. Eight beds.
+  dorm:{extras:[
+    [0,'bunk',[-1.0,0,-.62],[0,0,0],.92],
+    [1,'bunk',[1.0,0,-.62],[0,0,0],.92],
+    [2,'locker',[-1.45,0,.72],[0,.25,0],.8],
+    [2,'locker',[-.6,0,.82],[0,-.1,0],.8],
+    [3,'cardboard_box_01',[.55,0,.75],[0,.3,0],.9],
+    [3,'cardboard_box_01',[.62,.34,.72],[0,-.2,0],.8],
+    [4,'Barrel_01',[1.45,0,.72],[0,.4,0],.75],
+    [4,'wooden_lantern_01',[.6,.6,.72],[0,.5,0],.8],
+  ]},
   bench:{extras:[
     [0,'metal_office_desk',[0,0,0],[0,0,0],.85],
     [1,'plastic_container',[-.42,.67,-.08],[0,.1,0],.6],

@@ -341,11 +341,12 @@ export function createSimulation(world, { onEvent = () => {} } = {}) {
   // ---- Buildings -----------------------------------------------------------------------------------
   // Where a building may stand: in a room, near the fire, clear of walls, doors, furniture and other
   // buildings. Returns {ok, reason}; reason is an i18n key suffix.
-  function canPlace(kind, x, z, turn = 0) {
+  // ignoreId: a building being moved (it does not block itself, is not counted twice, costs nothing).
+  function canPlace(kind, x, z, turn = 0, { ignoreId = null } = {}) {
     const def = buildingDef(kind)
     if (!def || !state.base || state.phase !== 'active') return { ok: false, reason: 'notYet' }
-    if (def.unique && state.structures.some(s => s.kind === kind)) return { ok: false, reason: 'unique' }
-    if (!canAfford(def.cost)) return { ok: false, reason: 'cost' }
+    if (def.unique && state.structures.some(s => s.kind === kind && s.id !== ignoreId)) return { ok: false, reason: 'unique' }
+    if (ignoreId == null && !canAfford(def.cost)) return { ok: false, reason: 'cost' }
     const f = footprint(kind, turn)
     if (Math.hypot(x - state.base.fireX, z - state.base.fireZ) > CAMP_RADIUS) return { ok: false, reason: 'far' }
     const room = nav.roomAt(x, z)
@@ -357,7 +358,7 @@ export function createSimulation(world, { onEvent = () => {} } = {}) {
     if (!def.defense) for (const p of world.passages) if ((p.a === room || p.b === room) && rectDist(p.x, p.z) < 1.3) return { ok: false, reason: 'door' }
     if (rectDist(state.base.fireX, state.base.fireZ) < 1.0 || rectDist(state.base.flagX, state.base.flagZ) < 0.35) return { ok: false, reason: 'fire' }
     const overlap = (o, gap) => Math.abs(o.x - x) < (o.w + f.w) / 2 + gap && Math.abs(o.z - z) < (o.d + f.d) / 2 + gap
-    for (const st of state.structures) if (overlap({ x: st.x, z: st.z, ...footprint(st.kind, st.turn) }, 0.2)) return { ok: false, reason: 'blocked' }
+    for (const st of state.structures) if (st.id !== ignoreId && overlap({ x: st.x, z: st.z, ...footprint(st.kind, st.turn) }, 0.2)) return { ok: false, reason: 'blocked' }
     for (const o of world.obstacles) if (o.room === room && overlap(o, 0.15)) return { ok: false, reason: 'blocked' }
     for (const it of items) if (it.room === room && (it.status === 'world' || it.status === 'reserved') && overlap(it, 0.1)) return { ok: false, reason: 'blocked' }
     return { ok: true, room }
@@ -375,26 +376,54 @@ export function createSimulation(world, { onEvent = () => {} } = {}) {
     emit('command', { type: 'place', kind })
     return { ok: true, id: st.id }
   }
-  // Takes a building away: a plan gives everything back, a finished building half.
-  function removeBuilding(id) {
-    const st = state.structures.find(s => s.id === id)
-    if (!st) return false
-    const def = buildingDef(st.kind)
-    for (const [mat, qty] of Object.entries(def.cost)) state.stockpile.materials[mat] += st.built ? Math.floor(qty / 2) : qty
-    for (const u of state.squad) if (u.task && (u.task.structureId === id || u.task.bedId === id)) endTask(u)
+  function releaseUsers(st) {
+    for (const u of state.squad) if (u.task && (u.task.structureId === st.id || u.task.bedId === st.id || u.task.kitchenId === st.id)) endTask(u)
+  }
+  function dropStructure(st) {
     state.structures = state.structures.filter(s => s !== st)
     rebuildSolids()
     nav.invalidateRoom(st.room)
-    emit('command', { type: 'remove', kind: st.kind })
-    return true
+  }
+  // Remove: a plan (nothing built yet) goes at once with every material back. A finished building is
+  // marked to be taken down: someone comes, takes it apart and brings every material back. Asking
+  // again on a marked building unmarks it. Returns 'removed' | 'marked' | 'unmarked' | false.
+  function removeBuilding(id) {
+    const st = state.structures.find(s => s.id === id)
+    if (!st) return false
+    if (!st.built) {
+      if (!st.moving) spend(buildingDef(st.kind).cost, +1)
+      releaseUsers(st)
+      dropStructure(st)
+      emit('command', { type: 'remove', kind: st.kind })
+      return 'removed'
+    }
+    st.removing = !st.removing
+    if (!st.removing) { st.progress = 1; for (const u of state.squad) if (u.task?.type === 'demolish' && u.task.structureId === id) endTask(u) }
+    emit('command', { type: st.removing ? 'mark-remove' : 'unmark-remove', kind: st.kind })
+    return st.removing ? 'marked' : 'unmarked'
+  }
+  // Move: the building comes down here and goes up at the new spot (no cost, half the build time).
+  // It gets a new id. Returns {ok, id} or {ok:false, reason}.
+  function moveBuilding(id, x, z, turn = 0) {
+    const st = state.structures.find(s => s.id === id)
+    if (!st) return { ok: false, reason: 'notYet' }
+    const ok = canPlace(st.kind, x, z, turn, { ignoreId: id })
+    if (!ok.ok) return ok
+    releaseUsers(st)
+    const oldRoom = st.room
+    Object.assign(st, { id: state.nextId++, x, z, turn: turn & 3, room: ok.room, built: false, progress: 0, buildTime: buildingDef(st.kind).time * 0.5,
+      hp: 1, builderId: null, sleepers: [], cookId: null, cooking: false, removing: false, moving: true })
+    rebuildSolids()
+    nav.invalidateRoom(oldRoom)
+    nav.invalidateRoom(st.room)
+    emit('command', { type: 'move', kind: st.kind })
+    return { ok: true, id: st.id }
   }
   function damageStructure(st, amount) {
     st.hp -= amount
     if (st.hp > 0) return
-    state.structures = state.structures.filter(s => s !== st)
-    for (const u of state.squad) if (u.task && (u.task.structureId === st.id || u.task.bedId === st.id)) endTask(u)
-    rebuildSolids()
-    nav.invalidateRoom(st.room)
+    releaseUsers(st)
+    dropStructure(st)
     addLog('log.destroyed', { kind: st.kind }, 'danger')
     emit('structure-destroyed', { kind: st.kind })
   }
@@ -422,11 +451,11 @@ export function createSimulation(world, { onEvent = () => {} } = {}) {
     if (type === 'build') {
       let best = null, bd = Infinity
       for (const st of state.structures) {
-        if (st.built || st.builderId) continue
+        if (st.builderId || (st.built && !st.removing)) continue
         const d = Math.hypot(st.x - unit.x, st.z - unit.z)
         if (d < bd) { bd = d; best = st }
       }
-      return best && { type: 'build', structureId: best.id, phase: 'to-site', cost: bd }
+      return best && { type: best.built ? 'demolish' : 'build', structureId: best.id, phase: 'to-site', cost: bd }
     }
     if (type === 'salvage') {
       const st = state.stockpile.items.find(s => !s.dismantlingBy)
@@ -504,7 +533,7 @@ export function createSimulation(world, { onEvent = () => {} } = {}) {
   function startJob(unit, job) {
     job.why = 'work'
     setTask(unit, job, 'auto')
-    if (job.type === 'build') {
+    if (job.type === 'build' || job.type === 'demolish') {
       const st = state.structures.find(s => s.id === job.structureId)
       st.builderId = unit.id
       const spot = workSpot(st)
@@ -696,6 +725,18 @@ export function createSimulation(world, { onEvent = () => {} } = {}) {
     const target = creatureId != null ? state.creatures.find(c => c.id === creatureId) : state.creatures[0]
     if (!target) return false
     return order(unitId, { type: 'defend', creatureId: target.id }, u => goTo(u, target.x, target.z, target.room))
+  }
+  // Build this plan, or take this marked building down, now.
+  function commandBuild(unitId, structureId) {
+    const st = state.structures.find(s => s.id === structureId)
+    if (!st || (st.built && !st.removing)) return false
+    const other = st.builderId && getUnit(st.builderId)
+    if (other && other.id !== unitId) { if (other.mode === 'order') return false; endTask(other) }
+    return order(unitId, { type: st.built ? 'demolish' : 'build', structureId, phase: 'to-site' }, u => {
+      st.builderId = u.id
+      const spot = workSpot(st)
+      goTo(u, spot.x, spot.z, st.room)
+    })
   }
   // Cook: work the given kitchen (or the nearest one), taking over from an auto cook if need be.
   function commandCook(unitId, kitchenId = null) {
@@ -1048,6 +1089,7 @@ export function createSimulation(world, { onEvent = () => {} } = {}) {
         st.progress = 1
         st.hp = st.maxHp
         st.builderId = null
+        st.moving = false
         state.stats.structuresBuilt++
         state.morale = Math.min(MORALE_STUB.MAX, state.morale + MORALE_STUB.CRAFT_BONUS)
         addLog('log.built', { who: unit.name, kind: st.kind }, 'good')
@@ -1080,6 +1122,23 @@ export function createSimulation(world, { onEvent = () => {} } = {}) {
           state.stats.cooked = (state.stats.cooked ?? 0) + 1
           emit('cooked', { unitId: unit.id, structureId: st.id })
         }
+        return
+      }
+      case 'demolish': {
+        const st = state.structures.find(s => s.id === task.structureId)
+        if (!st || !st.removing) { endTask(unit); return }
+        const time = buildingDef(st.kind).time * 0.5
+        if (task.phase === 'to-site') { if (walk()) { task.phase = 'working'; unit.workTimer = (1 - st.progress) * time; unit.workDuration = time } return }
+        unit.facing = Math.atan2(st.x - unit.x, st.z - unit.z)
+        const done = work(unit, dt, time)
+        st.progress = Math.max(0, 1 - unit.workTimer / time)
+        if (!done) return
+        spend(buildingDef(st.kind).cost, +1)
+        releaseUsers(st)
+        dropStructure(st)
+        addLog('log.takenDown', { who: unit.name, kind: st.kind, yields: { ...buildingDef(st.kind).cost } }, 'good')
+        emit('dismantle', { unitId: unit.id, kind: st.kind, yields: buildingDef(st.kind).cost })
+        endTask(unit)
         return
       }
       case 'explore': {
@@ -1385,7 +1444,7 @@ export function createSimulation(world, { onEvent = () => {} } = {}) {
 
   return {
     state, nav, step, serialize, restore, selectBase, setSpeed, togglePause, canAfford,
-    canPlace, placeBuilding, removeBuilding,
+    canPlace, placeBuilding, removeBuilding, moveBuilding, commandBuild,
     commandMove, commandScavenge, commandFoodTrip, commandSearch, commandRescue, commandRest, commandDefend, commandAuto, commandCancel, commandHold, commandCook, setAuto, setAutoAll, whyOf,
     setPriority, setPreset, setRange, spendSkill,
     spawnCreature, campSummary, activityKind, daysOfFood, foodCap, baseDistance, isLit, kitchenStatus, kitchenRate,

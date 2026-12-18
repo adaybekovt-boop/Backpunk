@@ -216,3 +216,49 @@ test('orders hold: a hauler, a parked person and a cook never leave their order;
   assert.ok(r.maxDrift < 0.3, `parked drift ${r.maxDrift}`)
   assert.ok(r.ok, r.cancelPicked)
 })
+
+test('building: several house types, plans cancel with a full refund, built things come down for every material, and move', () => {
+  const sim = createSimulation(generate('threshold'))
+  const s = sim.state
+  sim.selectBase(0)
+  assert.ok(tickUntil(sim, () => s.phase === 'active', 120))
+  const rest = sim.buildings.filter(b => b.cat === 'rest')
+  assert.ok(rest.length >= 5, 'at least five places to sleep to pick from')
+  assert.equal(new Set(rest.map(b => b.beds)).size >= 4, true, 'they differ in size')
+  Object.assign(s.stockpile.materials, { wood: 40, metal: 20, plastic: 20, parts: 10 })
+
+  // A plan goes at once with everything back.
+  const before = { ...s.stockpile.materials }
+  const plan = placeNearFire(sim, 'dorm')
+  assert.ok(plan, 'a dormitory fits')
+  assert.equal(sim.removeBuilding(plan.id), 'removed')
+  assert.deepEqual(s.stockpile.materials, before)
+
+  // A built wall: mark it, the squad takes it down and every material comes back.
+  const wall = placeNearFire(sim, 'wall')
+  assert.ok(tickUntil(sim, () => wall.built, 200), 'the wall goes up')
+  const afterBuild = { ...s.stockpile.materials }
+  assert.equal(sim.removeBuilding(wall.id), 'marked')
+  assert.ok(tickUntil(sim, () => !s.structures.includes(wall), 200), 'someone takes it down')
+  assert.ok(s.stockpile.materials.wood >= afterBuild.wood + 2, 'its wood comes back')
+
+  // Ordered take-down: a chosen person does it.
+  const den = placeNearFire(sim, 'den')
+  assert.ok(tickUntil(sim, () => den.built, 200))
+  sim.removeBuilding(den.id)
+  const who = s.squad.find(u => !u.panic)
+  assert.ok(sim.commandBuild(who.id, den.id))
+  assert.equal(who.task.type, 'demolish')
+  assert.ok(tickUntil(sim, () => !s.structures.includes(den), 200))
+
+  // Move a built shelter: it comes down here and goes up at the new spot for free.
+  const lounge = placeNearFire(sim, 'lounge')
+  assert.ok(tickUntil(sim, () => lounge.built, 200))
+  const mats = { ...s.stockpile.materials }
+  let moved = null
+  for (let i = 0; i < 80 && !moved?.ok; i++) moved = sim.moveBuilding(lounge.id, s.base.fireX + Math.cos(i * 0.7) * (3 + i % 5), s.base.fireZ + Math.sin(i * 0.7) * (3 + i % 5), i & 1)
+  assert.ok(moved.ok, 'a free spot is found')
+  assert.equal(lounge.built, false)
+  assert.deepEqual(s.stockpile.materials, mats, 'moving costs nothing')
+  assert.ok(tickUntil(sim, () => lounge.built, 200), 'it goes up again')
+})
