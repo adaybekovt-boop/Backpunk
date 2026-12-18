@@ -15,7 +15,8 @@ const FILES = {
   ui_click: 1, ui_hover: 1, ui_select: 1, ui_confirm: 1, ui_deny: 1, ui_open: 1, ui_close: 1, ui_pause: 1,
   ui_resume: 1, ui_speed: 1, ui_start: 1,
   creature_spawn: 1, creature_idle: 3, creature_hit: 1, creature_repelled: 1, gameover: 1,
-  radio_talk: 8, radio_static: 1
+  radio_clear: 1, radio_weak: 1, radio_mutter: 1, rescue_call: 1, found_survivor: 1, creature_warning: 1,
+  squelch_open: 1, squelch_close: 1
 }
 
 // Load order: what the first seconds need comes first.
@@ -30,7 +31,8 @@ const GAIN = {
   fire_ignite: 0.42, flag_plant: 0.7, pickup: 0.3, deliver: 0.34, dismantle: 0.34, work_hit: 0.16, build_done: 0.42,
   rescue: 0.3, eat: 0.3,
   creature_spawn: 0.6, creature_idle: 0.42, creature_hit: 0.75, creature_repelled: 0.42, gameover: 0.7,
-  radio_talk: 0.55, radio_static: 0.4,
+  radio_clear: 0.62, radio_weak: 0.62, radio_mutter: 0.6, rescue_call: 0.62, found_survivor: 0.62, creature_warning: 0.66,
+  squelch_open: 0.34, squelch_close: 0.34,
   // interface
   ui_click: 0.3, ui_hover: 0.1, ui_select: 0.26, ui_confirm: 0.32, ui_deny: 0.42, ui_open: 0.3, ui_close: 0.26,
   ui_pause: 0.3, ui_resume: 0.3, ui_speed: 0.26, ui_start: 0.6
@@ -46,6 +48,11 @@ const STEP_RATE = { run: 2.9, carry: 1.9 }
 const MAX_VOICES = 22
 const MAX_STEP_VOICES = 5
 const DISTANT = ['far_door', 'far_clank', 'far_knock', 'far_thud', 'far_scrape', 'far_groan', 'far_thud', 'far_knock', 'tink']
+
+// Which radio take goes with which line. A weak signal always gets the take that breaks up.
+const RADIO_CLIP = { call: 'rescue_call', foundSurvivor: 'found_survivor', rescued: 'found_survivor', creatureNear: 'creature_warning',
+  hungry: 'radio_mutter', tired: 'radio_mutter' }
+const radioClip = (line, weak) => line === 'call' ? 'rescue_call' : weak ? 'radio_weak' : RADIO_CLIP[line] ?? 'radio_clear'
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v))
 const clamp01 = v => clamp(Number.isFinite(v) ? v : 0, 0, 1)
@@ -67,6 +74,7 @@ export function createSound() {
   const stepClock = new Map() // unit id -> { phase, work }
   const creatureClock = new Map() // creature id -> { idle, hit }
   let voices = 0
+  let radioBusyUntil = 0
   let stepVoices = 0
   let lastStepAt = -1
   let lastHoverAt = -1
@@ -431,12 +439,19 @@ export function createSound() {
         case 'gameover':
           fire('gameover', { bus: 'interface', gain: 1.4, send: 0 })
           break
-        case 'radio':
-          // A far voice over the radio: muttering through a band-pass, chopped by the squelch.
-          // A weak signal (far out, no radio post) is mostly static.
-          fire('radio_talk', { bus: 'effects', gain: data.weak ? 0.45 : 1, rate: rand(0.94, 1.06), send: 0 })
-          if (data.weak) fire('radio_static', { bus: 'effects', gain: 1.1, rate: rand(0.95, 1.05), send: 0 })
+        case 'radio': {
+          // Squelch opens, the voice take, squelch closes. One transmission at a time: a line that
+          // comes in while another is still on air only shows as a subtitle.
+          const clip = radioClip(data.line, data.weak)
+          const length = buffers.get(clip)?.duration
+          if (!length || !ctx || ctx.currentTime < radioBusyUntil) break
+          const rate = rand(0.97, 1.03), lead = 0.11
+          fire('squelch_open', { bus: 'effects', send: 0, rate: rand(0.97, 1.03) })
+          fire(clip, { bus: 'effects', send: 0, rate, delay: lead })
+          fire('squelch_close', { bus: 'effects', send: 0, rate: rand(0.97, 1.03), delay: lead + length / rate - 0.03 })
+          radioBusyUntil = ctx.currentTime + lead + length / rate + 0.2
           break
+        }
         case 'creature-warning':
           fire('far_groan', { bus: 'effects', gain: 1.6, pan: rand(-0.6, 0.6), send: 0.5, rate: rand(0.8, 0.9) })
           break

@@ -1,0 +1,84 @@
+{
+  "name": "found_survivor",
+  "layers": [
+    {
+      "source": "noise",
+      "color": "white",
+      "at": 0,
+      "dur": 3.2915,
+      "gain": -18,
+      "highpass": 430,
+      "lowpass": 3200,
+      "fade_in": 0.002,
+      "fade_out": 0.075
+    },
+    {
+      "source": "noise",
+      "color": "white",
+      "at": 0,
+      "dur": 3.2915,
+      "gain": -23,
+      "highpass": 190,
+      "lowpass": 770,
+      "fade_in": 0.002,
+      "fade_out": 0.055
+    },
+    {
+      "source": "noise",
+      "color": "white",
+      "at": 0.015,
+      "dur": 0.032,
+      "gain": -1,
+      "highpass": 500,
+      "lowpass": 3650,
+      "fade_in": 0.002,
+      "fade_out": 0.025
+    },
+    {
+      "source": "noise",
+      "color": "white",
+      "at": 0.027,
+      "dur": 0.104,
+      "gain": -5,
+      "highpass": 550,
+      "lowpass": 2900,
+      "fade_in": 0.002,
+      "fade_out": 0.07
+    },
+    {
+      "source": "noise",
+      "color": "white",
+      "at": 3.1215,
+      "dur": 0.147,
+      "gain": -5,
+      "highpass": 650,
+      "lowpass": 2450,
+      "fade_in": 0.002,
+      "fade_out": 0.065
+    },
+    {
+      "source": "noise",
+      "color": "white",
+      "at": 3.2315,
+      "dur": 0.032,
+      "gain": -3,
+      "highpass": 500,
+      "lowpass": 3650,
+      "fade_in": 0.002,
+      "fade_out": 0.025
+    },
+    {
+      "sound": "breath/pant",
+      "cut": [
+        0.08,
+        0.67
+      ],
+      "at": 0.025,
+      "gain": -9,
+      "highpass": 380,
+      "lowpass": 1690,
+      "fade_in": 0.06,
+      "fade_out": 0.12
+    }
+  ]
+}

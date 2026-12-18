@@ -1,0 +1,98 @@
+{
+  "name": "radio_mutter",
+  "layers": [
+    {
+      "source": "noise",
+      "color": "white",
+      "at": 0,
+      "dur": 6.81,
+      "gain": -13,
+      "highpass": 430,
+      "lowpass": 3200,
+      "fade_in": 0.002,
+      "fade_out": 0.075
+    },
+    {
+      "source": "noise",
+      "color": "white",
+      "at": 0,
+      "dur": 6.81,
+      "gain": -18,
+      "highpass": 190,
+      "lowpass": 770,
+      "fade_in": 0.002,
+      "fade_out": 0.055
+    },
+    {
+      "source": "noise",
+      "color": "white",
+      "at": 0.015,
+      "dur": 0.032,
+      "gain": -1,
+      "highpass": 500,
+      "lowpass": 3650,
+      "fade_in": 0.002,
+      "fade_out": 0.025
+    },
+    {
+      "source": "noise",
+      "color": "white",
+      "at": 0.027,
+      "dur": 0.104,
+      "gain": -5,
+      "highpass": 550,
+      "lowpass": 2900,
+      "fade_in": 0.002,
+      "fade_out": 0.07
+    },
+    {
+      "source": "noise",
+      "color": "white",
+      "at": 6.64,
+      "dur": 0.147,
+      "gain": -5,
+      "highpass": 650,
+      "lowpass": 2450,
+      "fade_in": 0.002,
+      "fade_out": 0.065
+    },
+    {
+      "source": "noise",
+      "color": "white",
+      "at": 6.75,
+      "dur": 0.032,
+      "gain": -3,
+      "highpass": 500,
+      "lowpass": 3650,
+      "fade_in": 0.002,
+      "fade_out": 0.025
+    },
+    {
+      "sound": "cough/person",
+      "at": 2.955,
+      "cut": [
+        0.19,
+        0.93
+      ],
+      "pitch": 0,
+      "gain": -2,
+      "highpass": 330,
+      "lowpass": 1500,
+      "fade_in": 0.03,
+      "fade_out": 0.095
+    },
+    {
+      "sound": "breath/pant",
+      "cut": [
+        0.09,
+        0.52
+      ],
+      "at": 4.1,
+      "gain": -11,
+      "highpass": 380,
+      "lowpass": 1690,
+      "fade_in": 0.06,
+      "fade_out": 0.12
+    }
+  ]
+}

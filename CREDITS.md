@@ -102,11 +102,31 @@ None. No asset on this branch was produced by an AI image or 3D generator.
 
 ## Sound
 
-All 71 files in `assets/audio/` (2.9 MB) were rendered on this machine with [earshot](https://github.com/Leonxlnx/earshot) 1.0.0 (MIT) from the recipe file `assets/audio/earshot-spec.json` (`earshot make --spec`), then converted to mono or stereo Ogg Vorbis, trimmed, and (for the loops) crossfaded into a seamless loop. No audio file was downloaded and none comes from an AI audio generator.
+62 of the 70 files in `assets/audio/` (2.8 MB in all) were rendered on this machine with [earshot](https://github.com/Leonxlnx/earshot) 1.0.0 (MIT) from the recipe file `assets/audio/earshot-spec.json` (`earshot make --spec`), then converted to mono or stereo Ogg Vorbis, trimmed, and (for the loops) crossfaded into a seamless loop. None of these was downloaded and none comes from an AI audio generator. The other 8 are the radio kit below.
 
 What earshot says about its output: only numbers ship with it, no audio file, and every sound is computed when asked for. A "learned" design is a new take computed from a model analysed from a recording in the public domain (CC0); the other designs and the plain sine and noise layers are written in code. "Everything earshot renders is free to use, commercial too, without credit." The credits below are kept anyway.
 
 License of every file in this section: free to use without attribution (earshot's statement); the underlying recordings of the learned designs are CC0 1.0 as listed.
+
+### Radio kit
+
+The radio voices and squelch clicks (8 files) come from the Backpunk radio kit the project owner supplied in December 2026. Its sources are kept in `audio-src/radio/`: its README, the earshot 1.0.0 recipes, the render script and five voice takes in FLAC. According to the kit's README:
+- the noise, clicks, cough and breath were rendered with earshot;
+- the voice takes were made with the "Caramel 2 Male" voice;
+- the lines are made-up words with English intonation.
+
+The kit does not state a license for the voice takes. The WAV clips were converted here to mono Ogg Vorbis (48 kHz, quality 4) without other changes. They replace the earlier synthetic radio chatter (`radio_talk_1..8`, `radio_static`).
+
+| File | Length, size |
+|---|---|
+| radio_clear.ogg | 3.27 s, 32 KB |
+| radio_weak.ogg | 3.27 s, 32 KB |
+| radio_mutter.ogg | 6.81 s, 62 KB |
+| rescue_call.ogg | 3.57 s, 35 KB |
+| found_survivor.ogg | 3.29 s, 31 KB |
+| creature_warning.ogg | 3.33 s, 32 KB |
+| squelch_open.ogg | 0.16 s, 5 KB |
+| squelch_close.ogg | 0.14 s, 5 KB |
 
 ### Files
 
@@ -155,15 +175,6 @@ License of every file in this section: free to use without attribution (earshot'
 | ui_speed.ogg | 0.54 s, 9 KB | dial/click (-4 semitones, under 5200 Hz) |
 | ui_start.ogg | 2.96 s, 31 KB | switch/industrial (-2 semitones, under 6000 Hz) |
 | work_hit_1..3.ogg | 0.26 s each, 20 KB | hammer/nail |
-| radio_talk_1.ogg | 2.19 s, 23 KB | laugh/person (-4 semitones, stretched 1.5×, under 2300 Hz, over 420 Hz, chopped); cafe/busy (-6 semitones, under 2000 Hz, over 500 Hz, chopped); white noise (chopped); crackle/vinyl (over 900 Hz); white noise; white noise; click/cursor; click/cursor |
-| radio_talk_2.ogg | 2.59 s, 26 KB | sigh/person (-1 semitones, stretched 1.5×, under 2300 Hz, over 420 Hz, chopped); cafe/busy (-3 semitones, under 2000 Hz, over 500 Hz, chopped); white noise (chopped); crackle/vinyl (over 900 Hz); white noise; white noise; click/cursor; click/cursor |
-| radio_talk_3.ogg | 2.99 s, 30 KB | laugh/person (-6 semitones, stretched 1.5×, under 2300 Hz, over 420 Hz, chopped); cafe/busy (-8 semitones, under 2000 Hz, over 500 Hz, chopped); white noise (chopped); crackle/vinyl (over 900 Hz); white noise; white noise; click/cursor; click/cursor |
-| radio_talk_4.ogg | 1.79 s, 19 KB | cough/person (-2 semitones, stretched 1.5×, under 2300 Hz, over 420 Hz, chopped); cafe/busy (-4 semitones, under 2000 Hz, over 500 Hz, chopped); white noise (chopped); crackle/vinyl (over 900 Hz); white noise; white noise; click/cursor; click/cursor |
-| radio_talk_5.ogg | 2.59 s, 26 KB | laugh/person (-3 semitones, stretched 1.5×, under 2300 Hz, over 420 Hz, chopped); cafe/busy (-5 semitones, under 2000 Hz, over 500 Hz, chopped); white noise (chopped); crackle/vinyl (over 900 Hz); white noise; white noise; click/cursor; click/cursor |
-| radio_talk_6.ogg | 3.19 s, 32 KB | sigh/person (-3 semitones, stretched 1.5×, under 2300 Hz, over 420 Hz, chopped); cafe/busy (-5 semitones, under 2000 Hz, over 500 Hz, chopped); white noise (chopped); crackle/vinyl (over 900 Hz); white noise; white noise; click/cursor; click/cursor |
-| radio_talk_7.ogg | 1.88 s, 20 KB | laugh/person (-5 semitones, stretched 1.5×, under 2300 Hz, over 420 Hz, chopped); cafe/busy (-7 semitones, under 2000 Hz, over 500 Hz, chopped); white noise (chopped); crackle/vinyl (over 900 Hz); white noise; white noise; click/cursor; click/cursor |
-| radio_talk_8.ogg | 2.39 s, 25 KB | laugh/crowd (-2 semitones, stretched 1.5×, under 2300 Hz, over 420 Hz, chopped); cafe/busy (-4 semitones, under 2000 Hz, over 500 Hz, chopped); white noise (chopped); crackle/vinyl (over 900 Hz); white noise; white noise; click/cursor; click/cursor |
-| radio_static.ogg | 7.75 s, 72 KB | white noise; crackle/vinyl (over 700 Hz) |
 
 The cookbook recipe `door_slam_hall` is earshot's own; `creature_idle` uses its cookbook recipe `monster_growl` (lion/roar, snore/person, pig/oink).
 

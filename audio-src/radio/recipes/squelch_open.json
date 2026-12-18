@@ -1,0 +1,38 @@
+{
+  "name": "squelch_open",
+  "layers": [
+    {
+      "source": "noise",
+      "color": "white",
+      "at": 0.01,
+      "dur": 0.032,
+      "gain": -1,
+      "highpass": 500,
+      "lowpass": 3650,
+      "fade_in": 0.002,
+      "fade_out": 0.025
+    },
+    {
+      "source": "noise",
+      "color": "white",
+      "at": 0.021,
+      "dur": 0.022,
+      "gain": -5,
+      "highpass": 190,
+      "lowpass": 680,
+      "fade_in": 0.002,
+      "fade_out": 0.018
+    },
+    {
+      "source": "noise",
+      "color": "white",
+      "at": 0.027,
+      "dur": 0.14,
+      "gain": -4,
+      "highpass": 410,
+      "lowpass": 3100,
+      "fade_in": 0.002,
+      "fade_out": 0.075
+    }
+  ]
+}
