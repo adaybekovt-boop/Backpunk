@@ -33,7 +33,7 @@ test('pathfinder connects start to all bases and survivors across seeds', () => 
   }
 })
 
-test('full playable core loop: base setup, scavenge, dismantle, craft, pause and speed', () => {
+test('the squad runs the camp by itself: hauls, dismantles and builds what the player places', () => {
   const world = generate('threshold')
   const events = []
   const sim = createSimulation(world, { onEvent: (type, payload) => events.push({ type, payload }) })
@@ -50,93 +50,73 @@ test('full playable core loop: base setup, scavenge, dismantle, craft, pause and
   sim.togglePause()
   assert.equal(sim.state.paused, false)
 
-  // Select nearest base site
   assert.equal(sim.selectBase(0), true)
   assert.equal(sim.state.phase, 'founding')
   assert.equal(sim.state.squad[0].animation, ANIMATIONS.RUN)
-
-  // Verify plant-flag animation triggers during founding
-  const sawPlantFlag = tickUntil(sim, () => sim.state.squad[0].animation === ANIMATIONS.PLANT_FLAG, 40)
-  assert.ok(sawPlantFlag, 'leader plays plant-flag animation upon arrival')
-
-  // Complete base setup: flag planted, campfire lit, belongings unloaded
-  const founded = tickUntil(sim, () => sim.state.phase === 'active', 15)
-  assert.ok(founded, 'base transitions to active')
-  assert.equal(sim.state.base.flagPlanted, true)
+  assert.ok(tickUntil(sim, () => sim.state.squad[0].animation === ANIMATIONS.PLANT_FLAG, 40), 'leader plants the flag')
+  assert.ok(tickUntil(sim, () => sim.state.phase === 'active', 15), 'base transitions to active')
   assert.equal(sim.state.base.campfireLit, true)
-  assert.equal(sim.state.base.belongingsUnloaded, true)
   assert.ok(sim.state.stockpile.rations >= 3, 'starting rations unloaded')
   assert.ok(events.some(e => e.type === 'flag-plant'))
-  assert.ok(events.some(e => e.type === 'campfire-lit'))
 
   // Speed-up works (4x advances faster than 1x)
-  const before1x = sim.state.gameTime
-  sim.setSpeed(1)
-  sim.step(0.1)
-  const delta1x = sim.state.gameTime - before1x
-  const before4x = sim.state.gameTime
-  sim.setSpeed(4)
-  sim.step(0.1)
-  const delta4x = sim.state.gameTime - before4x
-  assert.ok(Math.abs(delta4x - delta1x * 4) < 1e-6, '4x speed advances 4x faster')
+  const b1 = sim.state.gameTime; sim.setSpeed(1); sim.step(0.1); const d1 = sim.state.gameTime - b1
+  const b4 = sim.state.gameTime; sim.setSpeed(4); sim.step(0.1); const d4 = sim.state.gameTime - b4
+  assert.ok(Math.abs(d4 - d1 * 4) < 1e-6, '4x speed advances 4x faster')
 
-  // Send a person to scavenge a break-downable item (wood/metal furniture)
-  const unit = sim.state.squad[1]
-  assert.equal(sim.commandScavenge(unit.id), true)
-  const sawCarry = tickUntil(sim, () => unit.animation === ANIMATIONS.CARRY && unit.carryItem !== null, 60)
-  assert.ok(sawCarry, 'unit carries item back with carry animation')
+  // No orders: people fetch furniture and break it down on their own.
+  assert.ok(tickUntil(sim, () => sim.state.stats.itemsDismantled >= 2, 300), 'materials come in without orders')
+  assert.ok(sim.state.squad.every(u => u.mode === 'auto'))
 
-  const returned = tickUntil(sim, () => sim.state.stockpile.items.length >= 1, 60)
-  assert.ok(returned, 'item delivered to base stash')
-
-  // Break down the item at base
-  const stashed = sim.state.stockpile.items[0]
-  assert.equal(sim.commandDismantle(stashed.id, sim.state.squad[2].id), true)
-  const dismantled = tickUntil(sim, () => sim.state.stats.itemsDismantled >= 1, 20)
-  assert.ok(dismantled, 'item broken down into materials')
-
-  // If the first item was plastic-only (e.g., block), grab one wood/metal furniture item too
-  if (!sim.canAfford({ wood: 2, metal: 1 })) {
-    const furn = sim.state.items.find(it => it.status === 'world' && (it.yields.wood ?? 0) >= 2 && (it.yields.metal ?? 0) >= 1)
-    assert.ok(furn)
-    assert.equal(sim.commandScavenge(unit.id, furn.index), true)
-    assert.ok(tickUntil(sim, () => sim.state.stockpile.items.length >= 1, 120))
-    assert.equal(sim.commandDismantle(sim.state.stockpile.items[0].id, sim.state.squad[2].id), true)
-    assert.ok(tickUntil(sim, () => sim.canAfford({ wood: 2, metal: 1 }), 20))
+  // The player places a wall; someone builds it.
+  assert.ok(tickUntil(sim, () => sim.canAfford(sim.buildings.find(b => b.kind === 'wall').cost), 300))
+  let placed = null
+  for (let a = 0; a < 40 && !placed; a++) {
+    const x = sim.state.base.fireX + Math.cos(a * .7) * (2.5 + a % 5), z = sim.state.base.fireZ + Math.sin(a * .7) * (2.5 + a % 5)
+    const r = sim.placeBuilding('wall', x, z, a % 2)
+    if (r.ok) placed = r
   }
-
-  // Craft first structure (Barricade Wall)
-  assert.equal(sim.commandCraft('wall', null, sim.state.squad[3].id), true)
+  assert.ok(placed, 'a wall fits near the fire')
   assert.equal(sim.state.structures.length, 1)
-  const built = tickUntil(sim, () => sim.state.structures[0].built === true, 20)
-  assert.ok(built, 'first structure built')
+  assert.ok(tickUntil(sim, () => sim.state.structures[0].built === true, 120), 'the wall gets built')
   assert.equal(sim.state.stats.structuresBuilt, 1)
+  assert.equal(sim.canPlace('radio', sim.state.base.fireX, sim.state.base.fireZ).ok, false, 'nothing goes on the fire')
 })
 
-test('food run, survivor rescue, and creature wave defense work end to end', () => {
+test('orders: a food trip, a rescue and defending against a creature', () => {
   const world = generate('kelowna')
   const sim = createSimulation(world)
   sim.setSpeed(4)
   sim.selectBase(0)
   assert.ok(tickUntil(sim, () => sim.state.phase === 'active', 40))
 
-  // Food run increases rations
   const rationsBefore = sim.state.stockpile.rations
-  assert.equal(sim.commandFoodRun(sim.state.squad[0].id), true)
-  const gotFood = tickUntil(sim, () => sim.state.stockpile.rations > rationsBefore, 120)
-  assert.ok(gotFood, 'food run brings back rations')
+  const cook = sim.state.squad[0]
+  assert.equal(sim.commandFoodTrip(cook.id), true)
+  assert.equal(cook.mode, 'order')
+  assert.ok(tickUntil(sim, () => sim.state.stockpile.rations > rationsBefore || sim.state.stats.itemsCollected > 0, 240), 'the trip brings something back')
 
-  // Survivor rescue expands squad
+  // Make every survivor known, then send someone for the nearest.
+  sim.state.knownSurvivors = sim.state.survivors.map(s => s.index)
   const squadBefore = sim.state.squad.length
   assert.equal(sim.commandRescue(sim.state.squad[1].id), true)
-  const rescued = tickUntil(sim, () => sim.state.squad.length === squadBefore + 1, 160)
-  assert.ok(rescued, 'rescued survivor joins squad')
+  assert.ok(tickUntil(sim, () => sim.state.squad.length === squadBefore + 1, 240), 'rescued survivor joins the squad')
 
-  // Creature wave spawns and idle guards repel it
-  sim.spawnCreatureWave()
+  sim.spawnCreature()
   assert.equal(sim.state.creatures.length, 1)
-  const repelled = tickUntil(sim, () => sim.state.stats.creaturesRepelled >= 1, 80)
-  assert.ok(repelled, 'creature reaches base and is repelled by squad')
+  assert.ok(tickUntil(sim, () => sim.state.creatures.length === 0, 240), 'the creature is driven off or leaves')
+})
+
+test('left alone for ten days the camp feeds itself and sees only a few attacks', () => {
+  const sim = createSimulation(generate('threshold'))
+  sim.selectBase(0)
+  const s = sim.state
+  const end = 10 * 1440
+  while (s.gameTime < end && s.phase !== 'gameover') sim.step(0.25)
+  assert.equal(s.phase, 'active')
+  assert.equal(s.squad.length >= 5, true)
+  assert.ok(s.stats.attacks >= 1 && s.stats.attacks <= 4, `attacks: ${s.stats.attacks}`)
+  assert.ok(s.squad.some(u => u.level > 0), 'people learn from work')
 })
 
 test('a saved game restores into a fresh simulation and plays on identically', () => {
@@ -145,8 +125,9 @@ test('a saved game restores into a fresh simulation and plays on identically', (
   a.selectBase(0)
   tickUntil(a, () => a.state.phase === 'active', 120)
   a.commandScavenge(a.state.squad[1].id)
-  a.commandFoodRun(a.state.squad[2].id)
+  a.commandFoodTrip(a.state.squad[2].id)
   a.commandRest(a.state.squad[3].id)
+  a.setPreset('food')
   for (let i = 0; i < 80; i++) a.step(0.1)
   const saved = JSON.parse(JSON.stringify(a.serialize()))
 

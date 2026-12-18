@@ -1,6 +1,16 @@
+// Game rules. Plain data in, plain data out: no DOM, no three.js, runs in Node for the tests.
+//
+// The squad runs itself. Each person without an order picks the most useful thing to do from the camp's
+// priorities (food, build, salvage, haul, explore), eats at mealtimes, sleeps when tired and goes back to
+// work. An order (a spot, an item, a survivor, a creature, a trip) makes that person drop everything;
+// when the order is done they return to camp work on their own.
+//
+// Log lines and radio calls are stored as {key, params}: the interface turns them into words in the
+// player's language (i18n.js), so switching language changes them too.
 import {
-  ANIMATIONS, CLOCK, UNIT_DEFAULTS, STARTING_SQUAD, SURVIVOR_ROSTER,
-  RECIPES, MORALE_STUB, CREATURE_STUB, itemLabel, salvageYield
+  ANIMATIONS, CLOCK, UNIT_DEFAULTS, STARTING_SQUAD, SURVIVOR_ROSTER, MORALE_STUB, CREATURE, FOOD,
+  BUILDINGS, buildingDef, WORK_TYPES, DEFAULT_PRIORITIES, PRIORITY_PRESETS, WORK_RANGES, CAMP_RADIUS,
+  SKILLS, SKILL_MAX, SKILL_EFFECT, XP_PER_LEVEL, DARK_SLOW, FIRE_LIGHT, RADIO, salvageYield
 } from './config.js'
 import { createNavigator } from './pathfinding.js'
 
@@ -9,70 +19,41 @@ export function formatClock(totalMinutes) {
   const mod = Math.floor(totalMinutes % 1440)
   const hh = String(Math.floor(mod / 60)).padStart(2, '0')
   const mm = String(mod % 60).padStart(2, '0')
-  return { day, hh, mm, text: `Day ${day} · ${hh}:${mm}` }
+  return { day, hh, mm, text: `${day} · ${hh}:${mm}` }
+}
+
+const DAY = 1440
+const RADIO_GAP = 14 // seconds between two radio calls of one person
+
+function hashSeed(s) {
+  let h = 2166136261
+  for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619)
+  return (h >>> 0) || 1
+}
+
+// Rations a food crate gives: more the deeper it lies, so long trips pay.
+export function foodYield(world, item) {
+  const depth = world.rooms[item.room]?.depth ?? 0
+  return 3 + Math.floor(depth * 6.5)
+}
+
+// Footprint of a building after rotation (turn = quarter turns).
+export function footprint(kind, turn = 0) {
+  const def = buildingDef(kind)
+  const [w, d] = def.size
+  return turn % 2 ? { w: d, d: w } : { w, d }
 }
 
 export function createSimulation(world, { onEvent = () => {} } = {}) {
-  const items = world.items.map((raw, index) => ({
-    index,
-    ...raw,
-    label: itemLabel(raw.kind),
-    yields: salvageYield(raw),
-    status: 'world', // 'world' | 'reserved' | 'carried' | 'stashed' | 'dismantled'
-    reservedBy: null
-  }))
-
-  const isItemSolid = (index) => {
-    const it = items[index]
-    return it && (it.status === 'world' || it.status === 'reserved')
-  }
-
-  const nav = createNavigator(world, isItemSolid)
-
-  const survivors = world.survivors.map((raw, index) => {
-    const profile = SURVIVOR_ROSTER[index % SURVIVOR_ROSTER.length]
+  const items = world.items.map((raw, index) => {
+    const food = raw.category === 'food' || raw.kind === 'rations'
     return {
       index,
       ...raw,
-      ...profile,
-      status: 'waiting', // 'waiting' | 'targeted' | 'rescued'
-      assignedTo: null
-    }
-  })
-
-  // Spawn 5 yellow-suit squad members in a neat formation around world.start
-  const startOffsets = [
-    [0, 0], [-0.95, 0.75], [0.95, 0.75], [-0.95, -0.75], [0.95, -0.75]
-  ]
-  const squad = STARTING_SQUAD.map((tpl, i) => {
-    const [ox, oz] = startOffsets[i]
-    const x = world.start.x + ox
-    const z = world.start.z + oz
-    return {
-      id: tpl.id,
-      name: tpl.name,
-      trait: tpl.trait,
-      traitDesc: tpl.traitDesc,
-      suitColor: tpl.suitColor,
-      speedMult: tpl.speedMult ?? 1,
-      workMult: tpl.workMult ?? 1,
-      fatigueMult: tpl.fatigueMult ?? 1,
-      moraleResist: tpl.moraleResist ?? 0,
-      sightBonus: tpl.sightBonus ?? 0,
-      belongings: tpl.belongings.map(b => ({ ...b })),
-      x,
-      z,
-      room: world.start.room,
-      facing: 0,
-      state: 'idle',
-      animation: ANIMATIONS.IDLE,
-      task: null,
-      path: [],
-      hunger: 8 + i * 2,
-      tiredness: 5 + i * 2,
-      carryItem: null,
-      workTimer: 0,
-      workDuration: 0
+      food,
+      yields: food ? { rations: foodYield(world, raw) } : salvageYield(raw),
+      status: 'world', // 'world' | 'reserved' | 'carried' | 'stashed' | 'dismantled'
+      reservedBy: null
     }
   })
 
@@ -82,482 +63,646 @@ export function createSimulation(world, { onEvent = () => {} } = {}) {
     phase: 'choose-base', // 'choose-base' | 'founding' | 'active' | 'gameover'
     gameTime: CLOCK.START_MINUTE,
     foundedAtMinutes: null,
-    nextWaveMinutes: null,
     elapsedSeconds: 0,
     speed: 1,
     prevSpeed: 1,
     paused: false,
     base: null,
-    squad,
+    squad: [],
     items,
-    survivors,
-    stockpile: {
-      rations: 0,
-      materials: { wood: 0, metal: 0, plastic: 0, parts: 0 },
-      items: [] // { id, itemIndex, kind, label, yields, dismantlingBy }
-    },
+    survivors: [],
+    stockpile: { rations: 0, materials: { wood: 0, metal: 0, plastic: 0, parts: 0 }, items: [] },
     structures: [],
     creatures: [],
     exploredRooms: new Set([world.start.room]),
+    knownSurvivors: [],         // survivor indexes the squad knows about
     morale: MORALE_STUB.START,
-    stats: {
-      itemsCollected: 0,
-      itemsDismantled: 0,
-      structuresBuilt: 0,
-      survivorsRescued: 0,
-      creaturesRepelled: 0
-    },
+    priorities: { ...DEFAULT_PRIORITIES },
+    range: 'wide',
+    meal: { last: null, served: [] }, // last meal time called, ids who ate at it
+    threat: { nextAttack: null, warned: false, attacks: 0, signal: null },
+    radioPostAt: null,
+    stats: { itemsCollected: 0, itemsDismantled: 0, structuresBuilt: 0, survivorsRescued: 0, creaturesRepelled: 0, attacks: 0, meals: 0 },
     log: [],
-    nextId: 1
+    nextId: 1,
+    rng: hashSeed(world.seed)
   }
 
-  function addLog(text, tone = 'info') {
-    const { text: stamp } = formatClock(state.gameTime)
-    state.log.unshift({ id: state.nextId++, time: stamp, text, tone })
-    if (state.log.length > 30) state.log.length = 30
+  function random() {
+    // xorshift32, state kept in the save so a restored game continues the same way
+    let x = state.rng
+    x ^= x << 13; x >>>= 0
+    x ^= x >>> 17
+    x ^= x << 5; x >>>= 0
+    state.rng = x || 1
+    return state.rng / 4294967296
+  }
+  const between = ([a, b]) => a + (b - a) * random()
+
+  const isItemSolid = index => { const it = items[index]; return it && (it.status === 'world' || it.status === 'reserved') }
+  const solidsByRoom = new Map()
+  function rebuildSolids() {
+    solidsByRoom.clear()
+    for (const st of state.structures) {
+      if (buildingDef(st.kind).defense) continue // people climb over barricades; the creature has to break them
+      const f = footprint(st.kind, st.turn)
+      if (!solidsByRoom.has(st.room)) solidsByRoom.set(st.room, [])
+      // People walk up to a building, so only its core blocks the way.
+      solidsByRoom.get(st.room).push({ x: st.x, z: st.z, w: Math.max(0.1, f.w - 0.5), d: Math.max(0.1, f.d - 0.5) })
+    }
+  }
+  const nav = createNavigator(world, isItemSolid, room => solidsByRoom.get(room) ?? [])
+
+  state.survivors = world.survivors.map((raw, index) => {
+    const profile = SURVIVOR_ROSTER[index % SURVIVOR_ROSTER.length]
+    return { index, ...raw, ...profile, status: 'waiting', assignedTo: null }
+  })
+
+  function newPerson(tpl, x, z, room, extra = {}) {
+    return {
+      id: tpl.id, name: tpl.name, trait: tpl.trait, traitDesc: tpl.traitDesc, suitColor: tpl.suitColor ?? '#e4be38',
+      speedMult: tpl.speedMult ?? 1, workMult: tpl.workMult ?? 1, fatigueMult: tpl.fatigueMult ?? 1,
+      moraleResist: tpl.moraleResist ?? 0, sightBonus: tpl.sightBonus ?? 0,
+      belongings: (tpl.belongings ?? []).map(b => ({ ...b })),
+      x, z, room, facing: 0, state: 'idle', animation: ANIMATIONS.IDLE, task: null, path: [],
+      mode: 'auto', hunger: 10, tiredness: 8, carryItem: null, workTimer: 0, workDuration: 0,
+      skills: { work: 0, carry: 0, dark: 0, nerve: 0 }, xp: 0, level: 0, points: 0,
+      far: false, lastRadio: -99, ateAt: null, panic: false, ...extra
+    }
+  }
+  const startOffsets = [[0, 0], [-0.95, 0.75], [0.95, 0.75], [-0.95, -0.75], [0.95, -0.75]]
+  state.squad = STARTING_SQUAD.map((tpl, i) => newPerson(tpl, world.start.x + startOffsets[i][0], world.start.z + startOffsets[i][1], world.start.room, { hunger: 8 + i * 2, tiredness: 5 + i * 2 }))
+
+  // ---- Log, events, radio --------------------------------------------------------------------------
+  function addLog(key, params = {}, tone = 'info') {
+    state.log.unshift({ id: state.nextId++, at: state.gameTime, key, params, tone })
+    if (state.log.length > 40) state.log.length = 40
+  }
+  const emit = (type, payload = {}) => onEvent(type, payload)
+  // A notification card: what happened, in a few words. radio: who said it (for the subtitle).
+  function notify(key, params = {}, { tone = 'info', icon = 'info', radioFrom = null, line = null } = {}) {
+    emit('notify', { key, params, tone, icon, radioFrom, line })
+  }
+  // Someone far from the fire calls in: a muttered radio line with a subtitle. note: also a
+  // notification card (sent even when the person is close, then without the radio).
+  function radio(unit, line, params = {}, note = null) {
+    if (!state.base) return false
+    const dist = baseDistance(unit.room)
+    if (dist <= RADIO.RANGE) {
+      if (note) notify(note.key, note.params ?? params, note)
+      return Boolean(note)
+    }
+    if (!note && state.elapsedSeconds - unit.lastRadio < RADIO_GAP) return false
+    unit.lastRadio = state.elapsedSeconds
+    // Beyond handheld reach without a radio post: the words break up into static.
+    const weak = !hasRadioPost() && dist > RADIO.HANDHELD
+    emit('radio', { unitId: unit.id, name: unit.name, line, params, weak })
+    if (note) notify(note.key, note.params ?? params, { ...note, radioFrom: unit.name, line, weak })
+    return true
   }
 
-  function emit(type, payload = {}) {
-    onEvent(type, payload)
+  // ---- Geometry helpers ----------------------------------------------------------------------------
+  let baseDist = null // route metres from the camp room to every room
+  function baseDistance(room) {
+    if (!state.base) return 0
+    if (!baseDist) baseDist = world.rooms.map(r => nav.roomDistance(state.base.room, r.id))
+    return baseDist[room] ?? Infinity
+  }
+  const hasRadioPost = () => state.structures.some(s => s.built && buildingDef(s.kind).radio)
+  const built = flag => state.structures.filter(s => s.built && buildingDef(s.kind)[flag])
+  function foodCap() {
+    return FOOD.BASE_CAP + built('foodCap').reduce((a, s) => a + buildingDef(s.kind).foodCap, 0)
+  }
+  function isLit(x, z) {
+    const b = state.base
+    if (!b) return false
+    if (Math.hypot(x - b.fireX, z - b.fireZ) < FIRE_LIGHT) return true
+    return built('light').some(s => Math.hypot(x - s.x, z - s.z) < buildingDef(s.kind).light)
+  }
+  const atCamp = u => state.base && Math.hypot(u.x - state.base.fireX, u.z - state.base.fireZ) < CAMP_RADIUS
+  function darkFactor(u) {
+    if (!state.base || isLit(u.x, u.z) || baseDistance(u.room) < 18) return 0
+    return 1 - u.skills.dark * SKILL_EFFECT.dark
   }
 
-  function revealAround(x, z, sightRadius) {
+  function revealAround(unit, x, z, sightRadius) {
     for (const r of world.rooms) {
       if (state.exploredRooms.has(r.id)) continue
       const cx = Math.max(r.x, Math.min(r.x + r.w, x))
       const cz = Math.max(r.z, Math.min(r.z + r.d, z))
       if (Math.hypot(x - cx, z - cz) <= sightRadius) {
         state.exploredRooms.add(r.id)
+        if (unit) discoveredRoom(unit, r.id)
       }
     }
   }
-
-  // Reveal starting chamber and adjacent corridors
-  revealAround(world.start.x, world.start.z, UNIT_DEFAULTS.BASE_SIGHT_RADIUS + 4)
-  addLog('Squad entered the Complex. Choose a base site to set up camp.', 'accent')
-
-  function getUnit(unitId) {
-    return state.squad.find(u => u.id === unitId) ?? null
+  function discoveredRoom(unit, roomId) {
+    if (state.phase !== 'active') return
+    for (const sv of state.survivors) {
+      if (sv.room !== roomId || sv.status !== 'waiting' || state.knownSurvivors.includes(sv.index)) continue
+      state.knownSurvivors.push(sv.index)
+      addLog('log.survivorFound', { who: unit.name, name: sv.name }, 'good')
+      radio(unit, 'foundSurvivor', { name: sv.name }, { key: 'note.survivorFound', params: { name: sv.name, who: unit.name }, tone: 'good', icon: 'survivor' })
+      emit('survivor-found', { survivorIndex: sv.index, unitId: unit.id })
+    }
+    if (unit.mode === 'order' && unit.task?.type === 'search') {
+      const food = items.filter(it => it.room === roomId && it.status === 'world' && it.food).length
+      if (food) unit.task.foundFood = (unit.task.foundFood ?? 0) + food
+    }
   }
+  revealAround(null, world.start.x, world.start.z, UNIT_DEFAULTS.BASE_SIGHT_RADIUS + 4)
+  addLog('log.entered', {}, 'accent')
+
+  const getUnit = id => state.squad.find(u => u.id === id) ?? null
 
   function canAfford(cost) {
-    for (const [mat, qty] of Object.entries(cost)) {
-      if ((state.stockpile.materials[mat] ?? 0) < qty) return false
-    }
+    for (const [mat, qty] of Object.entries(cost)) if ((state.stockpile.materials[mat] ?? 0) < qty) return false
     return true
   }
-
-  function spendMaterials(cost) {
-    for (const [mat, qty] of Object.entries(cost)) {
-      state.stockpile.materials[mat] = (state.stockpile.materials[mat] ?? 0) - qty
-    }
+  function spend(cost, sign = -1) {
+    for (const [mat, qty] of Object.entries(cost)) state.stockpile.materials[mat] = (state.stockpile.materials[mat] ?? 0) + sign * qty
   }
 
-  function releaseTaskReservations(unit) {
-    if (!unit.task) return
-    if (unit.task.type === 'scavenge' && unit.task.itemIndex != null) {
-      const it = state.items[unit.task.itemIndex]
-      if (it && it.status === 'reserved' && it.reservedBy === unit.id) {
-        it.status = 'world'
-        it.reservedBy = null
-      }
+  function release(unit) {
+    const t = unit.task
+    if (!t) return
+    if (t.itemIndex != null) {
+      const it = items[t.itemIndex]
+      if (it && it.status === 'reserved' && it.reservedBy === unit.id) { it.status = 'world'; it.reservedBy = null }
     }
-    if (unit.task.type === 'rescue' && unit.task.survivorIndex != null) {
-      const sv = state.survivors[unit.task.survivorIndex]
-      if (sv && sv.status === 'targeted' && sv.assignedTo === unit.id) {
-        sv.status = 'waiting'
-        sv.assignedTo = null
-      }
+    if (t.survivorIndex != null) {
+      const sv = state.survivors[t.survivorIndex]
+      if (sv && sv.status === 'targeted' && sv.assignedTo === unit.id) { sv.status = 'waiting'; sv.assignedTo = null }
     }
-    if (unit.task.type === 'dismantle' && unit.task.stashedId != null) {
-      const st = state.stockpile.items.find(s => s.id === unit.task.stashedId)
+    if (t.stashedId != null) {
+      const st = state.stockpile.items.find(s => s.id === t.stashedId)
       if (st && st.dismantlingBy === unit.id) st.dismantlingBy = null
     }
-    if (unit.task.type === 'build' && unit.task.structureId != null) {
-      const st = state.structures.find(s => s.id === unit.task.structureId)
+    if (t.structureId != null) {
+      const st = state.structures.find(s => s.id === t.structureId)
       if (st && st.builderId === unit.id) st.builderId = null
     }
-  }
-
-  function setUnitPath(unit, gx, gz, goalRoom = null) {
-    const path = nav.findPath(unit.x, unit.z, gx, gz, {
-      startRoom: unit.room,
-      goalRoom: goalRoom ?? nav.roomAt(gx, gz)
-    })
-    unit.path = path ? path.slice() : []
-  }
-
-  function buildSlotsForSite(site) {
-    const slots = []
-    const rings = [2.25, 2.9]
-    const angles = [0, Math.PI / 4, Math.PI / 2, 3 * Math.PI / 4, Math.PI, -3 * Math.PI / 4, -Math.PI / 2, -Math.PI / 4]
-    const r = world.rooms[site.room]
-    const doors = world.passages.filter(p => p.a === site.room || p.b === site.room)
-
-    for (const rad of rings) {
-      for (const a of angles) {
-        const x = +(site.x + Math.cos(a) * rad).toFixed(2)
-        const z = +(site.z + Math.sin(a) * rad).toFixed(2)
-        if (x < r.x + 0.9 || x > r.x + r.w - 0.9 || z < r.z + 0.9 || z > r.z + r.d - 0.9) continue
-        if (!nav.isWalkable(x, z, site.room)) continue
-        if (doors.some(d => Math.hypot(d.x - x, d.z - z) < 1.8)) continue
-        if (slots.some(s => Math.hypot(s.x - x, s.z - z) < 1.35)) continue
-        slots.push({ id: slots.length, x, z, room: site.room, occupiedBy: null })
-        if (slots.length >= 10) return slots
-      }
+    if (t.bedId != null) {
+      const st = state.structures.find(s => s.id === t.bedId)
+      if (st) st.sleepers = st.sleepers.filter(id => id !== unit.id)
     }
-    return slots
+  }
+  function setTask(unit, task, mode = unit.mode) {
+    release(unit)
+    unit.task = task
+    unit.mode = mode
+    unit.panic = false
+    unit.workTimer = 0
+    unit.state = task ? task.type : 'idle'
+    unit.animation = task ? ANIMATIONS.RUN : ANIMATIONS.IDLE
+  }
+  function goTo(unit, x, z, room = nav.roomAt(x, z)) {
+    const path = nav.findPath(unit.x, unit.z, x, z, { startRoom: unit.room, goalRoom: room })
+    unit.path = path ? path.slice() : []
+    return Boolean(path)
+  }
+  function endTask(unit) {
+    release(unit)
+    unit.task = null
+    unit.state = 'idle'
+    unit.animation = ANIMATIONS.IDLE
+    unit.path = []
+    if (unit.mode === 'order') {
+      unit.mode = 'auto'
+      if (unit.far || baseDistance(unit.room) > RADIO.RANGE) radio(unit, 'returning')
+    }
+  }
+  const spotNearFire = (unit, r = 1.25) => {
+    const a = (state.squad.indexOf(unit) * 1.3) + 0.4
+    return { x: state.base.fireX + Math.cos(a) * r, z: state.base.fireZ + Math.sin(a) * r }
+  }
+  const workSpot = st => {
+    const f = footprint(st.kind, st.turn)
+    const dx = state.base.fireX - st.x, dz = state.base.fireZ - st.z
+    // Stand on the side that faces the fire, just outside the footprint.
+    if (Math.abs(dx) * f.d > Math.abs(dz) * f.w) return { x: st.x + Math.sign(dx) * (f.w / 2 + 0.45), z: st.z }
+    return { x: st.x, z: st.z + Math.sign(dz || 1) * (f.d / 2 + 0.45) }
   }
 
+  // ---- Founding ------------------------------------------------------------------------------------
   function selectBase(siteIndex) {
     if (state.phase !== 'choose-base') return false
     const site = world.bases[siteIndex]
     if (!site) return false
-
     state.base = {
-      siteIndex,
-      room: site.room,
-      x: site.x,
-      z: site.z,
-      radius: site.radius,
-      flagX: site.x - 0.75,
-      flagZ: site.z - 0.55,
-      fireX: site.x + 0.35,
-      fireZ: site.z + 0.2,
-      flagProgress: 0,
-      flagPlanted: false,
-      campfireLit: false,
-      belongingsUnloaded: false,
-      slots: buildSlotsForSite(site)
+      siteIndex, room: site.room, x: site.x, z: site.z, radius: site.radius,
+      flagX: site.x - 0.75, flagZ: site.z - 0.55, fireX: site.x + 0.35, fireZ: site.z + 0.2,
+      flagProgress: 0, flagPlanted: false, campfireLit: false, belongingsUnloaded: false
     }
+    baseDist = null
     state.phase = 'founding'
     if (state.paused) setSpeed(state.prevSpeed || 1)
-
-    // Assign leader to plant flag, others to circle campfire and unload belongings
-    const spots = [
-      [state.base.flagX + 0.45, state.base.flagZ + 0.25],
-      [site.x + 1.25, site.z - 0.5],
-      [site.x + 1.15, site.z + 1.05],
-      [site.x - 0.65, site.z + 1.2],
-      [site.x - 1.25, site.z + 0.35]
-    ]
-
+    const spots = [[state.base.flagX + 0.45, state.base.flagZ + 0.25], [site.x + 1.25, site.z - 0.5], [site.x + 1.15, site.z + 1.05], [site.x - 0.65, site.z + 1.2], [site.x - 1.25, site.z + 0.35]]
     state.squad.forEach((unit, idx) => {
       const [tx, tz] = spots[idx % spots.length]
-      unit.task = idx === 0
-        ? { type: 'plant-flag', targetX: tx, targetZ: tz, arrived: false }
-        : { type: 'setup-camp', targetX: tx, targetZ: tz, arrived: false }
+      unit.task = { type: idx === 0 ? 'plant-flag' : 'setup-camp', targetX: tx, targetZ: tz, arrived: false }
       unit.state = 'move'
       unit.animation = ANIMATIONS.RUN
-      setUnitPath(unit, tx, tz, site.room)
+      goTo(unit, tx, tz, site.room)
     })
-
-    const areaKind = world.areas[world.rooms[site.room].area].kind
-    addLog(`Squad moving to establish base in ${areaKind} sector.`, 'accent')
+    addLog('log.moving', { area: world.areas[world.rooms[site.room].area].kind }, 'accent')
     emit('command', { type: 'select-base', siteIndex })
     return true
   }
 
   function finishCampSetup() {
     if (!state.base || state.base.campfireLit) return
-    state.base.flagPlanted = true
-    state.base.flagProgress = 1
-    state.base.campfireLit = true
-    state.base.belongingsUnloaded = true
-
-    let rationsAdded = 0
-    const matAdded = {}
+    Object.assign(state.base, { flagPlanted: true, flagProgress: 1, campfireLit: true, belongingsUnloaded: true })
+    let rations = 0
     for (const unit of state.squad) {
       for (const b of unit.belongings) {
-        if (b.kind === 'rations') {
-          state.stockpile.rations += b.amount
-          rationsAdded += b.amount
-        } else {
-          state.stockpile.materials[b.kind] = (state.stockpile.materials[b.kind] ?? 0) + b.amount
-          matAdded[b.kind] = (matAdded[b.kind] ?? 0) + b.amount
-        }
+        if (b.kind === 'rations') { state.stockpile.rations += b.amount * 2; rations += b.amount * 2 } else state.stockpile.materials[b.kind] = (state.stockpile.materials[b.kind] ?? 0) + b.amount
       }
       unit.belongings = []
-      if (unit.task && (unit.task.type === 'plant-flag' || unit.task.type === 'setup-camp')) {
-        unit.task = null
-        unit.state = 'idle'
-        unit.animation = ANIMATIONS.IDLE
-        unit.workTimer = 0
-      }
+      unit.task = null
+      unit.state = 'idle'
+      unit.animation = ANIMATIONS.IDLE
     }
-
+    state.stockpile.materials.wood += 2
     state.phase = 'active'
     state.foundedAtMinutes = state.gameTime
-    state.nextWaveMinutes = state.gameTime + CREATURE_STUB.FIRST_WAVE_MINUTES
-    revealAround(state.base.x, state.base.z, UNIT_DEFAULTS.BASE_SIGHT_RADIUS + 4)
-
-    const matSummary = Object.entries(matAdded).map(([k, v]) => `+${v} ${k}`).join(', ')
-    addLog(`Flag planted & campfire lit! Unloaded +${rationsAdded} rations${matSummary ? ', ' + matSummary : ''}.`, 'good')
+    state.threat.nextAttack = state.gameTime + between(CREATURE.FIRST_ATTACK_DAYS) * DAY
+    revealAround(null, state.base.x, state.base.z, UNIT_DEFAULTS.BASE_SIGHT_RADIUS + 4)
+    addLog('log.founded', { rations }, 'good')
     emit('campfire-lit', { base: state.base })
   }
 
-  function pickNearestItem(originRoom, originX, originZ, filterFn) {
-    let best = null
-    let bestScore = Infinity
-    for (const it of state.items) {
-      if (it.status !== 'world') continue
-      if (!filterFn(it)) continue
-      const approx = Math.hypot(it.x - originX, it.z - originZ)
-      if (approx > bestScore * 1.45 && best) continue
-      const d = nav.roomDistance(originRoom, it.room) + approx * 0.25
-      if (d < bestScore) { bestScore = d; best = it }
+  // ---- Buildings -----------------------------------------------------------------------------------
+  // Where a building may stand: in a room, near the fire, clear of walls, doors, furniture and other
+  // buildings. Returns {ok, reason}; reason is an i18n key suffix.
+  function canPlace(kind, x, z, turn = 0) {
+    const def = buildingDef(kind)
+    if (!def || !state.base || state.phase !== 'active') return { ok: false, reason: 'notYet' }
+    if (def.unique && state.structures.some(s => s.kind === kind)) return { ok: false, reason: 'unique' }
+    if (!canAfford(def.cost)) return { ok: false, reason: 'cost' }
+    const f = footprint(kind, turn)
+    if (Math.hypot(x - state.base.fireX, z - state.base.fireZ) > CAMP_RADIUS) return { ok: false, reason: 'far' }
+    const room = nav.roomAt(x, z)
+    const r = world.rooms[room]
+    const m = def.defense ? 0 : 0.3
+    if (!def.defense && (x - f.w / 2 < r.x + m || x + f.w / 2 > r.x + r.w - m || z - f.d / 2 < r.z + m || z + f.d / 2 > r.z + r.d - m)) return { ok: false, reason: 'wall' }
+    const rectDist = (px, pz) => Math.hypot(Math.max(0, Math.abs(px - x) - f.w / 2), Math.max(0, Math.abs(pz - z) - f.d / 2))
+    // Barricades may close a doorway (that is what they are for); everything else keeps it free.
+    if (!def.defense) for (const p of world.passages) if ((p.a === room || p.b === room) && rectDist(p.x, p.z) < 1.3) return { ok: false, reason: 'door' }
+    if (rectDist(state.base.fireX, state.base.fireZ) < 1.0 || rectDist(state.base.flagX, state.base.flagZ) < 0.35) return { ok: false, reason: 'fire' }
+    const overlap = (o, gap) => Math.abs(o.x - x) < (o.w + f.w) / 2 + gap && Math.abs(o.z - z) < (o.d + f.d) / 2 + gap
+    for (const st of state.structures) if (overlap({ x: st.x, z: st.z, ...footprint(st.kind, st.turn) }, 0.2)) return { ok: false, reason: 'blocked' }
+    for (const o of world.obstacles) if (o.room === room && overlap(o, 0.15)) return { ok: false, reason: 'blocked' }
+    for (const it of items) if (it.room === room && (it.status === 'world' || it.status === 'reserved') && overlap(it, 0.1)) return { ok: false, reason: 'blocked' }
+    return { ok: true, room }
+  }
+
+  function placeBuilding(kind, x, z, turn = 0) {
+    const ok = canPlace(kind, x, z, turn)
+    if (!ok.ok) return ok
+    const def = buildingDef(kind)
+    spend(def.cost)
+    const st = { id: state.nextId++, kind, x, z, turn: turn & 3, room: ok.room, built: false, progress: 0, buildTime: def.time, hp: 1, maxHp: def.hp, builderId: null, sleepers: [] }
+    state.structures.push(st)
+    rebuildSolids()
+    nav.invalidateRoom(st.room)
+    emit('command', { type: 'place', kind })
+    return { ok: true, id: st.id }
+  }
+  // Takes a building away: a plan gives everything back, a finished building half.
+  function removeBuilding(id) {
+    const st = state.structures.find(s => s.id === id)
+    if (!st) return false
+    const def = buildingDef(st.kind)
+    for (const [mat, qty] of Object.entries(def.cost)) state.stockpile.materials[mat] += st.built ? Math.floor(qty / 2) : qty
+    for (const u of state.squad) if (u.task && (u.task.structureId === id || u.task.bedId === id)) endTask(u)
+    state.structures = state.structures.filter(s => s !== st)
+    rebuildSolids()
+    nav.invalidateRoom(st.room)
+    emit('command', { type: 'remove', kind: st.kind })
+    return true
+  }
+  function damageStructure(st, amount) {
+    st.hp -= amount
+    if (st.hp > 0) return
+    state.structures = state.structures.filter(s => s !== st)
+    for (const u of state.squad) if (u.task && (u.task.structureId === st.id || u.task.bedId === st.id)) endTask(u)
+    rebuildSolids()
+    nav.invalidateRoom(st.room)
+    addLog('log.destroyed', { kind: st.kind }, 'danger')
+    emit('structure-destroyed', { kind: st.kind })
+  }
+
+  // ---- Choosing work -------------------------------------------------------------------------------
+  function itemScore(unit, it) {
+    return baseDistance(it.room) + Math.hypot(it.x - unit.x, it.z - unit.z) * 0.3
+  }
+  const foodLow = () => state.stockpile.rations < state.squad.length * 2 && (state.priorities.food ?? 0) > 0
+  function workLevel(type) {
+    let lvl = state.priorities[type] ?? 0
+    // Low on food: fetching food, and looking for it, come first.
+    if (foodLow() && (type === 'food' || type === 'explore')) lvl = Math.max(lvl, Math.min(3, (state.priorities.food ?? 0) + 1))
+    // Plenty of materials in stock: hauling more furniture can wait.
+    if (type === 'haul' && lvl > 0) {
+      const m = state.stockpile.materials
+      const least = Math.min(m.wood, m.metal)
+      if (least >= 60 && state.stockpile.items.length) lvl = 0
+      else if (state.stockpile.items.length >= 6 || least >= 25) lvl -= 1
+    }
+    return lvl
+  }
+  function findJob(unit, type) {
+    const rangeLimit = WORK_RANGES[state.range] ?? Infinity
+    if (type === 'build') {
+      let best = null, bd = Infinity
+      for (const st of state.structures) {
+        if (st.built || st.builderId) continue
+        const d = Math.hypot(st.x - unit.x, st.z - unit.z)
+        if (d < bd) { bd = d; best = st }
+      }
+      return best && { type: 'build', structureId: best.id, phase: 'to-site', cost: bd }
+    }
+    if (type === 'salvage') {
+      const st = state.stockpile.items.find(s => !s.dismantlingBy)
+      return st && { type: 'dismantle', stashedId: st.id, phase: 'to-bench', cost: 0 }
+    }
+    if (type === 'food' || type === 'haul') {
+      const wantFood = type === 'food'
+      if (wantFood && state.stockpile.rations >= foodCap()) return null
+      // Short of food, people go as far as it takes; food in a fridge or kitchen counts too.
+      const range = wantFood && foodLow() ? Infinity : rangeLimit
+      let best = null, bs = Infinity
+      for (const it of items) {
+        if (it.status !== 'world' || !state.exploredRooms.has(it.room)) continue
+        const edible = it.food || (it.yields.rations ?? 0) > 0
+        if (wantFood ? !edible : it.food) continue
+        if (baseDistance(it.room) > range) continue
+        const s = itemScore(unit, it)
+        if (s < bs) { bs = s; best = it }
+      }
+      return best && { type: 'haul', itemIndex: best.index, phase: 'to-item', cost: bs }
+    }
+    if (type === 'explore') {
+      const others = state.squad.filter(u => u !== unit && u.task?.type === 'explore').length
+      if (others >= (foodLow() ? 2 : 1)) return null
+      const taken = state.squad.map(u => u.task?.type === 'explore' ? u.task.room : null)
+      const room = nearestUnexplored(unit, foodLow() ? Infinity : rangeLimit, 0, taken)
+      return room != null && { type: 'explore', room, phase: 'go', cost: baseDistance(room) }
+    }
+    return null
+  }
+  function jobDistance(job) {
+    if (job.type === 'haul') return baseDistance(items[job.itemIndex].room)
+    if (job.type === 'explore') return baseDistance(job.room)
+    return 0
+  }
+  function nearestUnexplored(unit, range = Infinity, minDist = 0, skip = []) {
+    let best = null, bd = Infinity
+    for (const p of world.passages) {
+      if (p.kind === 'crawl') continue
+      for (const [from, to] of [[p.a, p.b], [p.b, p.a]]) {
+        if (!state.exploredRooms.has(from) || state.exploredRooms.has(to) || skip.includes(to)) continue
+        const d = baseDistance(to)
+        if (d > range || d < minDist) continue
+        if (d < bd) { bd = d; best = to }
+      }
     }
     return best
   }
 
-  function commandScavenge(unitId, itemIndex = null) {
-    if (state.phase !== 'active') return false
-    const unit = getUnit(unitId)
-    if (!unit || unit.carryItem) return false
-
-    let target = itemIndex != null ? state.items[itemIndex] : null
-    if (target && target.status !== 'world') return false
-    if (!target) {
-      // Prefer break-downable furniture/equipment for resource runs; fallback to any item
-      target = pickNearestItem(state.base.room, state.base.x, state.base.z, it => it.category !== 'food')
-        || pickNearestItem(state.base.room, state.base.x, state.base.z, () => true)
+  function startJob(unit, job) {
+    setTask(unit, job, 'auto')
+    if (job.type === 'build') {
+      const st = state.structures.find(s => s.id === job.structureId)
+      st.builderId = unit.id
+      const spot = workSpot(st)
+      goTo(unit, spot.x, spot.z, st.room)
+    } else if (job.type === 'dismantle') {
+      const st = state.stockpile.items.find(s => s.id === job.stashedId)
+      st.dismantlingBy = unit.id
+      const bench = built('bench')[0]
+      const spot = bench ? workSpot(bench) : { x: state.base.x + 0.95, z: state.base.z + 0.55 }
+      job.bench = Boolean(bench)
+      goTo(unit, spot.x, spot.z, bench ? bench.room : state.base.room)
+    } else if (job.type === 'haul') {
+      const it = items[job.itemIndex]
+      it.status = 'reserved'
+      it.reservedBy = unit.id
+      goTo(unit, it.x, it.z, it.room)
+    } else if (job.type === 'explore') {
+      const r = world.rooms[job.room]
+      goTo(unit, r.x + r.w / 2, r.z + r.d / 2, r.id)
     }
-    if (!target) {
-      addLog('No unclaimed items remain in the Complex.', 'warn')
-      return false
-    }
-
-    releaseTaskReservations(unit)
-    target.status = 'reserved'
-    target.reservedBy = unit.id
-    unit.task = { type: 'scavenge', itemIndex: target.index, phase: 'to-item' }
-    unit.state = 'scavenge'
-    unit.animation = ANIMATIONS.RUN
-    setUnitPath(unit, target.x, target.z, target.room)
-    addLog(`${unit.name} headed out to scavenge ${target.label}.`, 'info')
-    emit('command', { type: 'scavenge', unitId, itemIndex: target.index })
-    return true
   }
 
-  function commandFoodRun(unitId) {
-    if (state.phase !== 'active') return false
-    const unit = getUnit(unitId)
-    if (!unit || unit.carryItem) return false
-
-    const target = pickNearestItem(state.base.room, state.base.x, state.base.z, it => it.category === 'food')
-    if (!target) {
-      addLog('No ration crates left to collect.', 'warn')
-      return false
+  function startEat(unit) {
+    const s = spotNearFire(unit, 1.2)
+    setTask(unit, { type: 'eat', phase: 'go' }, unit.mode === 'order' ? 'order' : 'auto')
+    goTo(unit, s.x, s.z, state.base.room)
+  }
+  function startRest(unit, mode = 'auto') {
+    const bed = state.structures.filter(s => s.built && buildingDef(s.kind).beds && s.sleepers.length < buildingDef(s.kind).beds)
+      .sort((a, b) => buildingDef(b.kind).rest - buildingDef(a.kind).rest)[0]
+    setTask(unit, { type: 'rest', phase: 'go', bedId: bed?.id ?? null }, mode)
+    if (bed) {
+      bed.sleepers.push(unit.id)
+      const spot = workSpot(bed)
+      goTo(unit, spot.x, spot.z, bed.room)
+    } else {
+      const s = spotNearFire(unit, 1.15)
+      goTo(unit, s.x, s.z, state.base.room)
     }
-
-    releaseTaskReservations(unit)
-    target.status = 'reserved'
-    target.reservedBy = unit.id
-    unit.task = { type: 'scavenge', itemIndex: target.index, phase: 'to-item', expedition: 'food' }
-    unit.state = 'scavenge'
-    unit.animation = ANIMATIONS.RUN
-    setUnitPath(unit, target.x, target.z, target.room)
-    addLog(`${unit.name} sent on a food run for ${target.label}.`, 'info')
-    emit('command', { type: 'food-run', unitId, itemIndex: target.index })
-    return true
   }
 
-  function commandRescue(unitId, survivorIndex = null) {
-    if (state.phase !== 'active') return false
-    const unit = getUnit(unitId)
-    if (!unit || unit.carryItem) return false
-
-    let sv = survivorIndex != null ? state.survivors[survivorIndex] : null
-    if (sv && sv.status !== 'waiting') return false
-    if (!sv) {
-      let bestDist = Infinity
-      for (const cand of state.survivors) {
-        if (cand.status !== 'waiting') continue
-        const d = nav.roomDistance(state.base.room, cand.room)
-        if (d < bestDist) { bestDist = d; sv = cand }
+  // What an auto person does next. Needs first, then the most wanted work.
+  function think(unit) {
+    if (state.phase !== 'active') return
+    const mealOpen = state.meal.last !== null && state.gameTime - state.meal.last < 120 && !state.meal.served.includes(unit.id)
+    if (state.stockpile.rations > 0 && (unit.hunger >= FOOD.SNACK_AT || (mealOpen && unit.hunger > FOOD.MEAL_FROM))) return startEat(unit)
+    if (unit.tiredness >= 75) return startRest(unit)
+    // A long trip starts fed and rested.
+    const fresh = unit.tiredness < 50 && (unit.hunger < 50 || state.stockpile.rations === 0)
+    let best = null
+    // Warned of an attack, or one is under way: everyone stays at camp work until it is over.
+    const alert = state.threat.warned || state.creatures.length > 0
+    for (let lvl = 3; lvl >= 1 && !best; lvl--) {
+      for (const type of WORK_TYPES) {
+        if (alert && type !== 'build' && type !== 'salvage') continue
+        if (workLevel(type) !== lvl) continue
+        const job = findJob(unit, type)
+        if (job && !fresh && jobDistance(job) > CAMP_RADIUS * 2) continue
+        if (job && (!best || job.cost < best.cost)) best = job
       }
     }
-    if (!sv) {
-      addLog('All survivors have already been rescued.', 'info')
-      return false
+    // Everything in range is done: one person scouts beyond it rather than the whole camp sitting idle.
+    if (!best && !fresh) {
+      if (unit.hunger >= 50 && state.stockpile.rations > 0) return startEat(unit)
+      if (unit.tiredness >= 50) return startRest(unit)
     }
-
-    releaseTaskReservations(unit)
-    sv.status = 'targeted'
-    sv.assignedTo = unit.id
-    unit.task = { type: 'rescue', survivorIndex: sv.index, phase: 'to-survivor' }
-    unit.state = 'rescue'
-    unit.animation = ANIMATIONS.RUN
-    setUnitPath(unit, sv.x, sv.z, sv.room)
-    addLog(`${unit.name} dispatched to rescue survivor ${sv.name}.`, 'accent')
-    emit('command', { type: 'rescue', unitId, survivorIndex: sv.index })
-    return true
+    if (!best && fresh && !alert && (state.priorities.explore ?? 0) > 0 && !state.squad.some(u => u !== unit && u.task?.type === 'explore')) {
+      const room = nearestUnexplored(unit)
+      if (room != null) best = { type: 'explore', room, phase: 'go', cost: baseDistance(room) }
+    }
+    if (best) return startJob(unit, best)
+    // Nothing to do: sit by the fire and rest a little.
+    if (!atCamp(unit) || Math.hypot(unit.x - state.base.fireX, unit.z - state.base.fireZ) > 2.4) {
+      const s = spotNearFire(unit, 1.6)
+      setTask(unit, { type: 'idle', phase: 'go' }, 'auto')
+      goTo(unit, s.x, s.z, state.base.room)
+    }
   }
 
-  function pickWorkerForBaseJob(preferredUnitId) {
-    if (preferredUnitId) {
-      const pref = getUnit(preferredUnitId)
-      if (pref && !pref.carryItem && pref.state !== 'dismantle' && pref.state !== 'build') return pref
-    }
-    const candidates = state.squad
-      .filter(u => !u.carryItem && (u.state === 'idle' || u.state === 'rest'))
-      .sort((a, b) => Math.hypot(a.x - state.base.x, a.z - state.base.z) - Math.hypot(b.x - state.base.x, b.z - state.base.z))
-    if (candidates.length) return candidates[0]
-    return state.squad.find(u => !u.carryItem && u.state !== 'dismantle' && u.state !== 'build') ?? null
+  // ---- Orders --------------------------------------------------------------------------------------
+  const canOrder = unit => state.phase === 'active' && Boolean(unit)
+  function dropCarried(unit) {
+    // Dropping everything: a carried item goes back where it came from, not into the void.
+    if (!unit.carryItem) return
+    const it = items[unit.carryItem.itemIndex]
+    if (it) { it.status = 'world'; it.reservedBy = null; nav.invalidateRoom(it.room) }
+    unit.carryItem = null
   }
-
-  function commandDismantle(stashedItemId, unitId = null) {
-    if (state.phase !== 'active') return false
-    const stashed = state.stockpile.items.find(s => s.id === stashedItemId && !s.dismantlingBy)
-    if (!stashed) return false
-    const unit = pickWorkerForBaseJob(unitId)
-    if (!unit) {
-      addLog('No free squad member to break down items right now.', 'warn')
-      return false
-    }
-
-    releaseTaskReservations(unit)
-    stashed.dismantlingBy = unit.id
-    const benchX = state.base.x + 0.95
-    const benchZ = state.base.z + 0.55
-    unit.task = { type: 'dismantle', stashedId: stashed.id, phase: 'to-bench' }
-    unit.state = 'dismantle'
-    unit.animation = ANIMATIONS.RUN
-    setUnitPath(unit, benchX, benchZ, state.base.room)
-    addLog(`${unit.name} assigned to break down ${stashed.label}.`, 'info')
-    emit('command', { type: 'dismantle', unitId: unit.id, stashedItemId })
-    return true
-  }
-
-  function commandCraft(recipeKind, slotOrPos = null, unitId = null) {
-    if (state.phase !== 'active') return false
-    const recipe = RECIPES.find(r => r.kind === recipeKind)
-    if (!recipe) return false
-    if (!canAfford(recipe.cost)) {
-      addLog(`Not enough materials for ${recipe.label}.`, 'warn')
-      return false
-    }
-
-    let slot = null
-    if (typeof slotOrPos === 'number') {
-      slot = state.base.slots[slotOrPos]
-      if (!slot || slot.occupiedBy !== null) slot = null
-    } else if (slotOrPos && typeof slotOrPos.x === 'number') {
-      // Snap to nearest open slot or use custom walkable spot near base
-      const freeSlots = state.base.slots.filter(s => s.occupiedBy === null)
-      if (freeSlots.length) {
-        freeSlots.sort((a, b) => Math.hypot(a.x - slotOrPos.x, a.z - slotOrPos.z) - Math.hypot(b.x - slotOrPos.x, b.z - slotOrPos.z))
-        slot = freeSlots[0]
-      }
-    }
-    if (!slot) {
-      slot = state.base.slots.find(s => s.occupiedBy === null)
-    }
-    if (!slot) {
-      addLog('No clear build space left around this campfire.', 'warn')
-      return false
-    }
-
-    const unit = pickWorkerForBaseJob(unitId)
-    if (!unit) {
-      addLog('No free squad member available to build right now.', 'warn')
-      return false
-    }
-
-    spendMaterials(recipe.cost)
-    const structure = {
-      id: state.nextId++,
-      kind: recipe.kind,
-      label: recipe.label,
-      x: slot.x,
-      z: slot.z,
-      room: slot.room,
-      slotId: slot.id,
-      built: false,
-      progress: 0,
-      buildTime: recipe.buildTime,
-      hp: 1,
-      maxHp: recipe.maxHp,
-      builderId: unit.id
-    }
-    slot.occupiedBy = structure.id
-    state.structures.push(structure)
-
-    releaseTaskReservations(unit)
-    unit.task = { type: 'build', structureId: structure.id, phase: 'to-site' }
-    unit.state = 'build'
-    unit.animation = ANIMATIONS.RUN
-    const bdx = state.base.x - structure.x
-    const bdz = state.base.z - structure.z
-    const bdist = Math.hypot(bdx, bdz) || 1
-    const standX = structure.x + (bdx / bdist) * 0.85
-    const standZ = structure.z + (bdz / bdist) * 0.85
-    setUnitPath(unit, standX, standZ, structure.room)
-    addLog(`${unit.name} started building ${recipe.label}.`, 'accent')
-    emit('command', { type: 'craft', kind: recipeKind, unitId: unit.id, structureId: structure.id })
-    return true
-  }
-
-  function commandRest(unitId) {
-    if (state.phase !== 'active' || !state.base) return false
+  function order(unitId, task, go) {
     const unit = getUnit(unitId)
-    if (!unit || unit.carryItem) return false
-    releaseTaskReservations(unit)
-    const angle = (state.squad.indexOf(unit) * 1.3)
-    const tx = state.base.fireX + Math.cos(angle) * 1.15
-    const tz = state.base.fireZ + Math.sin(angle) * 1.15
-    unit.task = { type: 'rest', arrived: false }
-    unit.state = 'rest'
-    unit.animation = ANIMATIONS.RUN
-    setUnitPath(unit, tx, tz, state.base.room)
-    addLog(`${unit.name} heading back to rest by the campfire.`, 'info')
+    if (!canOrder(unit)) return false
+    dropCarried(unit)
+    setTask(unit, task, 'order')
+    go(unit)
+    emit('command', { type: task.type, unitId })
     return true
   }
-
   function commandMove(unitId, x, z) {
-    if (state.phase !== 'active') return false
+    return order(unitId, { type: 'move', targetX: x, targetZ: z }, u => goTo(u, x, z))
+  }
+  function commandScavenge(unitId, itemIndex = null) {
     const unit = getUnit(unitId)
-    if (!unit || unit.carryItem) return false
-    const room = nav.roomAt(x, z)
-    releaseTaskReservations(unit)
-    unit.task = { type: 'move', targetX: x, targetZ: z }
-    unit.state = 'move'
-    unit.animation = ANIMATIONS.RUN
-    setUnitPath(unit, x, z, room)
-    emit('command', { type: 'move', unitId, x, z })
+    if (!canOrder(unit)) return false
+    let it = itemIndex != null ? items[itemIndex] : null
+    if (it && it.status !== 'world') return false
+    if (!it) {
+      const job = findJob(unit, 'haul') || findJob(unit, 'food')
+      it = job && items[job.itemIndex]
+    }
+    if (!it) return false
+    return order(unitId, { type: 'haul', itemIndex: it.index, phase: 'to-item', far: baseDistance(it.room) > RADIO.RANGE }, u => {
+      it.status = 'reserved'; it.reservedBy = u.id
+      goTo(u, it.x, it.z, it.room)
+    })
+  }
+  // Food trip: the crate that gives the most rations for the walk, wherever it is known.
+  function commandFoodTrip(unitId) {
+    const unit = getUnit(unitId)
+    if (!canOrder(unit) || state.stockpile.rations >= foodCap()) return false
+    let best = null, bs = -Infinity
+    for (const it of items) {
+      if (it.status !== 'world' || !it.food || !state.exploredRooms.has(it.room)) continue
+      const s = it.yields.rations / (20 + baseDistance(it.room))
+      if (s > bs) { bs = s; best = it }
+    }
+    if (!best) return commandSearch(unitId, 'food')
+    return commandScavenge(unitId, best.index)
+  }
+  // Search: walk to unexplored rooms far out, look around, come back with news.
+  function commandSearch(unitId, aim = 'any') {
+    const unit = getUnit(unitId)
+    if (!canOrder(unit)) return false
+    const room = nearestUnexplored(unit, Infinity, 25) ?? nearestUnexplored(unit)
+    if (room == null) return false
+    return order(unitId, { type: 'search', room, phase: 'go', aim, hops: 0, foundFood: 0 }, u => {
+      const r = world.rooms[room]
+      goTo(u, r.x + r.w / 2, r.z + r.d / 2, room)
+    })
+  }
+  function commandRescue(unitId, survivorIndex = null) {
+    const unit = getUnit(unitId)
+    if (!canOrder(unit)) return false
+    let sv = survivorIndex != null ? state.survivors[survivorIndex] : null
+    if (sv && (sv.status !== 'waiting' || !(state.knownSurvivors.includes(sv.index) || state.exploredRooms.has(sv.room)))) return false
+    if (!sv) {
+      let bd = Infinity
+      for (const c of state.survivors) {
+        if (c.status !== 'waiting' || !state.knownSurvivors.includes(c.index)) continue
+        const d = baseDistance(c.room)
+        if (d < bd) { bd = d; sv = c }
+      }
+    }
+    if (!sv) return false
+    return order(unitId, { type: 'rescue', survivorIndex: sv.index, phase: 'go' }, u => {
+      sv.status = 'targeted'; sv.assignedTo = u.id
+      goTo(u, sv.x, sv.z, sv.room)
+    })
+  }
+  function commandRest(unitId) {
+    const unit = getUnit(unitId)
+    if (!canOrder(unit)) return false
+    dropCarried(unit)
+    startRest(unit, 'order')
     return true
   }
-
   function commandDefend(unitId, creatureId = null) {
-    if (state.phase !== 'active') return false
-    const unit = getUnit(unitId)
-    if (!unit || unit.carryItem) return false
-    const target = creatureId != null
-      ? state.creatures.find(c => c.id === creatureId)
-      : state.creatures[0]
+    const target = creatureId != null ? state.creatures.find(c => c.id === creatureId) : state.creatures[0]
     if (!target) return false
-    releaseTaskReservations(unit)
-    unit.task = { type: 'defend', creatureId: target.id }
-    unit.state = 'defend'
-    unit.animation = ANIMATIONS.RUN
-    setUnitPath(unit, target.x, target.z, target.room)
-    addLog(`${unit.name} moving to drive back the creature!`, 'warn')
+    return order(unitId, { type: 'defend', creatureId: target.id }, u => goTo(u, target.x, target.z, target.room))
+  }
+  // Back to camp work at once.
+  function commandAuto(unitId) {
+    const unit = getUnit(unitId)
+    if (!unit || state.phase !== 'active') return false
+    if (unit.carryItem && unit.task?.type === 'haul') { unit.mode = 'auto'; return true }
+    setTask(unit, null, 'auto')
+    unit.path = []
     return true
   }
 
-  function setSpeed(nextSpeed) {
-    if (!CLOCK.SPEEDS.includes(nextSpeed)) return
-    if (nextSpeed === 0) {
+  function setPriority(type, level) {
+    if (!WORK_TYPES.includes(type)) return false
+    state.priorities[type] = Math.max(0, Math.min(3, level))
+    return true
+  }
+  function setPreset(name) {
+    const p = PRIORITY_PRESETS[name]
+    if (!p) return false
+    Object.assign(state.priorities, p)
+    return true
+  }
+  function setRange(name) {
+    if (!(name in WORK_RANGES)) return false
+    state.range = name
+    return true
+  }
+  function spendSkill(unitId, skill) {
+    const u = getUnit(unitId)
+    if (!u || u.points <= 0 || !SKILLS.includes(skill) || u.skills[skill] >= SKILL_MAX) return false
+    u.skills[skill]++
+    u.points--
+    emit('command', { type: 'skill', unitId, skill })
+    return true
+  }
+  function gainXp(u, amount) {
+    if (state.phase !== 'active') return
+    u.xp += amount
+    const need = XP_PER_LEVEL(u.level)
+    if (u.xp >= need && u.level < SKILLS.length * SKILL_MAX) {
+      u.xp -= need
+      u.level++
+      u.points++
+      addLog('log.levelUp', { who: u.name }, 'good')
+      notify('note.levelUp', { who: u.name }, { tone: 'good', icon: 'star' })
+      emit('levelup', { unitId: u.id })
+    }
+  }
+
+  function setSpeed(next) {
+    if (!CLOCK.SPEEDS.includes(next)) return
+    if (next === 0) {
       if (state.speed > 0) state.prevSpeed = state.speed
       state.speed = 0
       state.paused = true
     } else {
-      state.speed = nextSpeed
-      state.prevSpeed = nextSpeed
+      state.speed = next
+      state.prevSpeed = next
       state.paused = false
     }
   }
-
   function togglePause() {
     if (state.paused || state.speed === 0) setSpeed(state.prevSpeed || 1)
     else setSpeed(0)
@@ -568,13 +713,11 @@ export function createSimulation(world, { onEvent = () => {} } = {}) {
     let remain = speed * dt
     while (remain > 0 && entity.path.length > 0) {
       const wp = entity.path[0]
-      const dx = wp.x - entity.x
-      const dz = wp.z - entity.z
+      const dx = wp.x - entity.x, dz = wp.z - entity.z
       const dist = Math.hypot(dx, dz)
       if (dist > 1e-4) entity.facing = Math.atan2(dx, dz)
       if (dist <= remain) {
-        entity.x = wp.x
-        entity.z = wp.z
+        entity.x = wp.x; entity.z = wp.z
         if (wp.room !== undefined) entity.room = wp.room
         entity.path.shift()
         remain -= dist
@@ -586,520 +729,545 @@ export function createSimulation(world, { onEvent = () => {} } = {}) {
     }
     return entity.path.length === 0
   }
-
-  function spawnCreatureWave() {
-    if (!state.base) return
-    // Pick a room 22m - 48m away from base (fallback to farthest room)
-    const scored = world.rooms
-      .filter(r => r.id !== state.base.room && world.areas[r.area].kind !== 'pool')
-      .map(r => ({ r, d: nav.roomDistance(state.base.room, r.id) }))
-      .filter(o => Number.isFinite(o.d) && o.d >= 16)
-      .sort((a, b) => Math.abs(a.d - 30) - Math.abs(b.d - 30))
-
-    const chosen = scored[0]?.r ?? world.rooms[world.rooms.length - 1]
-    const cx = chosen.x + chosen.w / 2
-    const cz = chosen.z + chosen.d / 2
-    const creature = {
-      id: state.nextId++,
-      x: cx,
-      z: cz,
-      room: chosen.id,
-      facing: 0,
-      state: 'stalk',
-      animation: ANIMATIONS.RUN,
-      hp: CREATURE_STUB.MAX_HP,
-      maxHp: CREATURE_STUB.MAX_HP,
-      path: nav.findPath(cx, cz, state.base.x, state.base.z, { startRoom: chosen.id, goalRoom: state.base.room }) ?? [],
-      attackCooldown: 0
-    }
-    state.creatures.push(creature)
-    addLog('Movement in the halls — a Backrooms creature is heading toward camp!', 'danger')
-    emit('alert', { type: 'creature-spawn', creatureId: creature.id })
+  // Work in progress: returns true once the work is done.
+  function work(unit, dt, duration) {
+    unit.animation = ANIMATIONS.WORK
+    if (!unit.workDuration) unit.workDuration = duration
+    const starving = unit.hunger >= FOOD.STARVING ? 0.7 : 1
+    const rate = unit.workMult * (1 + unit.skills.work * SKILL_EFFECT.work) * (1 - DARK_SLOW * darkFactor(unit)) * starving * (isLit(unit.x, unit.z) && built('light').length ? 1.1 : 1)
+    unit.workTimer += dt * rate
+    gainXp(unit, dt)
+    if (unit.workTimer < unit.workDuration) return false
+    unit.workTimer = 0
+    unit.workDuration = 0
+    return true
   }
 
+  // ---- One person, one step ------------------------------------------------------------------------
   function updateUnit(unit, dt) {
-    const atBase = state.base && Math.hypot(unit.x - state.base.x, unit.z - state.base.z) < 4.5
-    const hasShelter = state.structures.some(s => s.kind === 'house' && s.built)
-
-    // Exploration sight
-    revealAround(unit.x, unit.z, UNIT_DEFAULTS.BASE_SIGHT_RADIUS + unit.sightBonus)
-
-    // Hunger & tiredness during active survival
-    if (state.phase === 'active') {
-      unit.hunger = Math.min(100, unit.hunger + UNIT_DEFAULTS.HUNGER_PER_SEC * dt)
-      if (atBase && unit.hunger >= UNIT_DEFAULTS.EAT_THRESHOLD && state.stockpile.rations > 0) {
-        state.stockpile.rations -= 1
-        unit.hunger = Math.max(0, unit.hunger - UNIT_DEFAULTS.EAT_RESTORE)
-        if (state.stockpile.rations <= 1) {
-          addLog('Rations are running low! Send someone on a food run.', 'warn')
-        }
-      }
-
-      if (unit.state === 'rest' || (unit.state === 'idle' && atBase)) {
-        const mult = unit.state === 'rest' ? (hasShelter ? UNIT_DEFAULTS.SHELTER_REST_MULT : 1) : 0.45
+    revealAround(unit, unit.x, unit.z, UNIT_DEFAULTS.BASE_SIGHT_RADIUS + unit.sightBonus + unit.skills.dark * 2)
+    const active = state.phase === 'active'
+    const task = unit.task
+    const resting = task?.type === 'rest' && task.phase === 'sleep'
+    if (active) {
+      unit.hunger = Math.min(100, unit.hunger + FOOD.HUNGER_PER_SEC * dt)
+      if (resting) {
+        const bed = task.bedId != null ? state.structures.find(s => s.id === task.bedId) : null
+        const mult = bed ? buildingDef(bed.kind).rest : 1
         unit.tiredness = Math.max(0, unit.tiredness - UNIT_DEFAULTS.REST_RECOVER_PER_SEC * mult * dt)
+      } else if (!task || task.type === 'idle' || task.type === 'eat') {
+        unit.tiredness = Math.max(0, unit.tiredness - (atCamp(unit) ? 0.5 : -0.08) * dt)
       } else {
-        const activeRate = unit.state === 'idle' ? UNIT_DEFAULTS.TIRED_IDLE_PER_SEC : UNIT_DEFAULTS.TIRED_ACTIVE_PER_SEC
-        unit.tiredness = Math.min(100, unit.tiredness + activeRate * unit.fatigueMult * dt)
+        unit.tiredness = Math.min(100, unit.tiredness + UNIT_DEFAULTS.TIRED_ACTIVE_PER_SEC * unit.fatigueMult * dt)
+      }
+      const dark = darkFactor(unit)
+      if (dark > 0) gainXp(unit, dt * 0.4)
+      // Far away and in trouble: they call it in.
+      const far = baseDistance(unit.room) > RADIO.RANGE
+      if (far && !unit.far && task && task.phase !== 'home' && task.phase !== 'to-base') {
+        const t = task.type
+        const line = t === 'search' ? 'outSearch' : t === 'rescue' ? 'outRescue' : t === 'haul' && items[task.itemIndex]?.food ? 'outFood' : 'far'
+        if (unit.mode === 'order') radio(unit, line, { name: state.survivors[task.survivorIndex]?.name ?? '' })
+      }
+      unit.far = far
+      if (far && unit.mode === 'order' && unit.hunger > 80 && !task.saidHungry) { task.saidHungry = true; radio(unit, 'hungry') }
+      if (far && unit.mode === 'order' && unit.tiredness > 85 && !task.saidTired) { task.saidTired = true; radio(unit, 'tired') }
+      // Worn out on camp work: drop it and sleep (a carried item is finished first).
+      if (unit.mode === 'auto' && unit.tiredness >= 95 && task && !unit.carryItem && !['rest', 'eat', 'defend'].includes(task.type)) { startRest(unit); return }
+    }
+
+    // A creature at camp: the brave fight, the rest keep clear.
+    if (active && state.creatures.length && atCamp(unit) && unit.mode === 'auto' && !unit.carryItem) {
+      const threat = state.creatures.find(c => Math.hypot(c.x - state.base.fireX, c.z - state.base.fireZ) < 7)
+      if (threat) {
+        gainXp(unit, dt * 0.6)
+        const brave = unit.skills.nerve >= 1 || state.morale >= 45
+        const d = Math.hypot(threat.x - unit.x, threat.z - unit.z)
+        if (brave && unit.tiredness < 90) {
+          if (task?.type !== 'defend') setTask(unit, { type: 'defend', creatureId: threat.id, auto: true }, 'auto')
+        } else if (d < 4 && !unit.panic) {
+          setTask(unit, null, 'auto')
+          unit.panic = true
+          const s = spotNearFire(unit, 0.9)
+          goTo(unit, s.x, s.z, state.base.room)
+        }
       }
     }
 
+    const starving = unit.hunger >= FOOD.STARVING ? 0.85 : 1
     const tiredPenalty = unit.tiredness > 85 ? 0.72 : 1
-    const carryPenalty = unit.carryItem ? UNIT_DEFAULTS.CARRY_SPEED_MULT : 1
-    const walkSpeed = UNIT_DEFAULTS.BASE_WALK_SPEED * unit.speedMult * tiredPenalty * carryPenalty
+    const carry = unit.carryItem ? UNIT_DEFAULTS.CARRY_SPEED_MULT * (1 + unit.skills.carry * SKILL_EFFECT.carry) : 1
+    const speed = UNIT_DEFAULTS.BASE_WALK_SPEED * unit.speedMult * tiredPenalty * carry * starving * (1 - 0.15 * darkFactor(unit))
+    if (unit.carryItem && unit.path?.length) gainXp(unit, dt * 0.5)
 
-    if (!unit.task) {
-      // Idle units near base automatically defend against attacking creatures
-      if (state.phase === 'active' && atBase && state.creatures.length > 0) {
-        const threat = state.creatures.find(c => Math.hypot(c.x - state.base.x, c.z - state.base.z) < 6.5)
-        if (threat) {
-          unit.animation = ANIMATIONS.WORK
-          unit.facing = Math.atan2(threat.x - unit.x, threat.z - unit.z)
-          threat.hp -= CREATURE_STUB.DEFEND_DPS * dt
-          return
-        }
+    if (!task) {
+      if (unit.panic) {
+        if (moveAlongPath(unit, dt, speed)) unit.animation = ANIMATIONS.IDLE
+        else unit.animation = ANIMATIONS.RUN
+        if (!state.creatures.length) unit.panic = false
+        return
       }
       unit.state = 'idle'
       unit.animation = ANIMATIONS.IDLE
+      if (active) think(unit)
       return
     }
 
-    const task = unit.task
+    const walk = () => { unit.animation = unit.carryItem ? ANIMATIONS.CARRY : ANIMATIONS.RUN; return moveAlongPath(unit, dt, speed) }
 
-    if (task.type === 'plant-flag') {
-      if (!task.arrived) {
-        unit.animation = ANIMATIONS.RUN
-        if (moveAlongPath(unit, dt, walkSpeed)) {
-          task.arrived = true
-          unit.state = 'plant-flag'
+    switch (task.type) {
+      case 'plant-flag':
+        if (!task.arrived) {
+          if (walk()) {
+            task.arrived = true
+            unit.state = 'plant-flag'
+            unit.workDuration = UNIT_DEFAULTS.PLANT_FLAG_TIME
+            emit('flag-plant', { unitId: unit.id })
+          }
+        } else {
           unit.animation = ANIMATIONS.PLANT_FLAG
-          unit.workTimer = 0
-          unit.workDuration = UNIT_DEFAULTS.PLANT_FLAG_TIME
-          emit('flag-plant', { unitId: unit.id })
+          unit.workTimer += dt
+          state.base.flagProgress = Math.min(1, unit.workTimer / unit.workDuration)
+          if (unit.workTimer >= unit.workDuration) finishCampSetup()
         }
-      } else {
-        unit.animation = ANIMATIONS.PLANT_FLAG
+        return
+      case 'setup-camp':
+        if (!task.arrived) { if (walk()) task.arrived = true } else unit.animation = ANIMATIONS.WORK
+        return
+      case 'idle':
+        if (walk()) { unit.animation = ANIMATIONS.IDLE; task.phase = 'sit'; if ((task.wait = (task.wait ?? 0) + dt) > 3) endTask(unit) }
+        return
+      case 'move':
+        if (walk()) endTask(unit)
+        return
+      case 'eat': {
+        if (task.phase === 'go') { if (walk()) { task.phase = 'eating'; unit.workDuration = 0 } return }
+        unit.animation = 'sit'
         unit.workTimer += dt
-        state.base.flagProgress = Math.min(1, unit.workTimer / unit.workDuration)
-        if (unit.workTimer >= unit.workDuration) {
-          finishCampSetup()
+        if (unit.workTimer < 1.6) return
+        if (state.stockpile.rations > 0) {
+          state.stockpile.rations--
+          const stove = built('meal')[0]
+          unit.hunger = Math.max(0, unit.hunger - (stove ? buildingDef(stove.kind).meal : FOOD.MEAL))
+          unit.ateAt = state.gameTime
+          state.stats.meals++
+          if (state.meal.last !== null && state.gameTime - state.meal.last < 120) state.meal.served.push(unit.id)
+          emit('eat', { unitId: unit.id })
+          if (state.stockpile.rations === 0) {
+            addLog('log.foodOut', {}, 'danger')
+            notify('note.foodOut', {}, { tone: 'danger', icon: 'food' })
+          }
         }
+        endTask(unit)
+        return
       }
-      return
-    }
-
-    if (task.type === 'setup-camp') {
-      if (!task.arrived) {
-        unit.animation = ANIMATIONS.RUN
-        if (moveAlongPath(unit, dt, walkSpeed)) {
-          task.arrived = true
-          unit.state = 'work'
-          unit.animation = ANIMATIONS.WORK
-        }
-      } else {
-        unit.animation = ANIMATIONS.WORK
+      case 'rest': {
+        if (task.phase === 'go') { if (walk()) task.phase = 'sleep'; return }
+        unit.animation = 'rest'
+        if (unit.tiredness <= 8 || (unit.hunger >= FOOD.SNACK_AT + 10 && state.stockpile.rations > 0)) endTask(unit)
+        return
       }
-      return
-    }
-
-    if (task.type === 'move') {
-      unit.animation = ANIMATIONS.RUN
-      if (moveAlongPath(unit, dt, walkSpeed)) {
-        unit.task = null
-        unit.state = 'idle'
-        unit.animation = ANIMATIONS.IDLE
-      }
-      return
-    }
-
-    if (task.type === 'rest') {
-      if (!task.arrived) {
-        unit.animation = ANIMATIONS.RUN
-        if (moveAlongPath(unit, dt, walkSpeed)) {
-          task.arrived = true
-          unit.animation = ANIMATIONS.IDLE
-        }
-      } else {
-        unit.animation = ANIMATIONS.IDLE
-        if (unit.tiredness <= 5) {
-          unit.task = null
-          unit.state = 'idle'
-        }
-      }
-      return
-    }
-
-    if (task.type === 'scavenge') {
-      const it = state.items[task.itemIndex]
-      if (task.phase === 'to-item') {
-        unit.animation = ANIMATIONS.RUN
-        if (moveAlongPath(unit, dt, walkSpeed)) {
-          task.phase = 'picking'
-          unit.workTimer = 0
-          unit.workDuration = UNIT_DEFAULTS.SCAVENGE_TIME / unit.workMult
-          unit.animation = ANIMATIONS.WORK
-        }
-      } else if (task.phase === 'picking') {
-        unit.animation = ANIMATIONS.WORK
-        unit.workTimer += dt
-        if (unit.workTimer >= unit.workDuration) {
+      case 'haul': {
+        const it = items[task.itemIndex]
+        if (task.phase === 'to-item') {
+          if (!it || it.status !== 'reserved' || it.reservedBy !== unit.id) { endTask(unit); return }
+          if (walk()) task.phase = 'picking'
+        } else if (task.phase === 'picking') {
+          if (!work(unit, dt, UNIT_DEFAULTS.SCAVENGE_TIME)) return
           it.status = 'carried'
           it.reservedBy = null
           nav.invalidateRoom(it.room)
-          unit.carryItem = {
-            itemIndex: it.index,
-            kind: it.kind,
-            category: it.category,
-            label: it.label,
-            yields: { ...it.yields }
-          }
+          unit.carryItem = { itemIndex: it.index, kind: it.kind, category: it.category, food: it.food, yields: { ...it.yields } }
           task.phase = 'to-base'
-          unit.state = 'return-item'
-          unit.animation = ANIMATIONS.CARRY
-          const dropAngle = (state.squad.indexOf(unit) * 1.25) + 0.4
-          const dropX = state.base.fireX + Math.cos(dropAngle) * 1.25
-          const dropZ = state.base.fireZ + Math.sin(dropAngle) * 1.25
-          setUnitPath(unit, dropX, dropZ, state.base.room)
+          const drop = spotNearFire(unit, 1.35)
+          goTo(unit, drop.x, drop.z, state.base.room)
           emit('pickup', { unitId: unit.id, itemIndex: it.index, kind: it.kind })
-        }
-      } else if (task.phase === 'to-base') {
-        unit.animation = ANIMATIONS.CARRY
-        if (moveAlongPath(unit, dt, walkSpeed)) {
-          const carried = unit.carryItem
+          if (baseDistance(it.room) > RADIO.RANGE) {
+            if (it.food) radio(unit, 'foundFood', { n: it.yields.rations }, { key: 'note.foodFound', params: { who: unit.name, n: it.yields.rations }, tone: 'good', icon: 'food' })
+            else if (unit.mode === 'order') radio(unit, 'gotItem', { item: it.kind })
+          }
+        } else if (walk()) {
+          const c = unit.carryItem
           unit.carryItem = null
-          state.stats.itemsCollected += 1
-          if (carried.category === 'food' || carried.kind === 'rations') {
-            const deepBonus = world.rooms[it.room].depth > 0.35 ? 1 : 0
-            const gain = (carried.yields.rations ?? 2) + deepBonus
+          state.stats.itemsCollected++
+          if (c.food) {
+            const room = foodCap() - state.stockpile.rations
+            const gain = Math.max(0, Math.min(room, c.yields.rations))
             state.stockpile.rations += gain
             it.status = 'dismantled'
-            addLog(`${unit.name} returned with ${carried.label} (+${gain} rations).`, 'good')
+            addLog(gain < c.yields.rations ? 'log.foodFull' : 'log.food', { who: unit.name, n: gain }, 'good')
           } else {
             it.status = 'stashed'
-            state.stockpile.items.push({
-              id: state.nextId++,
-              itemIndex: carried.itemIndex,
-              kind: carried.kind,
-              label: carried.label,
-              yields: carried.yields,
-              dismantlingBy: null
-            })
-            addLog(`${unit.name} brought back ${carried.label} to base stash.`, 'good')
+            state.stockpile.items.push({ id: state.nextId++, itemIndex: c.itemIndex, kind: c.kind, yields: c.yields, dismantlingBy: null })
+            addLog('log.stashed', { who: unit.name, item: c.kind }, 'good')
           }
-          emit('deliver', { unitId: unit.id, kind: carried.kind })
-          unit.task = null
-          unit.state = 'idle'
-          unit.animation = ANIMATIONS.IDLE
+          emit('deliver', { unitId: unit.id, kind: c.kind })
+          endTask(unit)
         }
+        return
       }
-      return
-    }
-
-    if (task.type === 'dismantle') {
-      const stashed = state.stockpile.items.find(s => s.id === task.stashedId)
-      if (!stashed) {
-        unit.task = null; unit.state = 'idle'; unit.animation = ANIMATIONS.IDLE; return
-      }
-      if (task.phase === 'to-bench') {
-        unit.animation = ANIMATIONS.RUN
-        if (moveAlongPath(unit, dt, walkSpeed)) {
-          task.phase = 'working'
-          unit.workTimer = 0
-          unit.workDuration = UNIT_DEFAULTS.DISMANTLE_TIME / unit.workMult
-          unit.animation = ANIMATIONS.WORK
+      case 'dismantle': {
+        const st = state.stockpile.items.find(s => s.id === task.stashedId)
+        if (!st) { endTask(unit); return }
+        if (task.phase === 'to-bench') { if (walk()) task.phase = 'working'; return }
+        if (!work(unit, dt, UNIT_DEFAULTS.DISMANTLE_TIME * (task.bench ? 0.55 : 1))) return
+        const yields = { ...st.yields }
+        if (task.bench) {
+          const main = Object.entries(yields).sort((a, b) => b[1] - a[1])[0]
+          if (main) yields[main[0]]++
         }
-      } else {
-        unit.animation = ANIMATIONS.WORK
-        unit.workTimer += dt
-        if (unit.workTimer >= unit.workDuration) {
-          const partsText = []
-          for (const [mat, qty] of Object.entries(stashed.yields)) {
-            if (mat === 'rations') state.stockpile.rations += qty
-            else state.stockpile.materials[mat] = (state.stockpile.materials[mat] ?? 0) + qty
-            partsText.push(`+${qty} ${mat}`)
+        for (const [mat, qty] of Object.entries(yields)) {
+          if (mat === 'rations') state.stockpile.rations = Math.min(foodCap(), state.stockpile.rations + qty)
+          else state.stockpile.materials[mat] = (state.stockpile.materials[mat] ?? 0) + qty
+        }
+        state.stockpile.items = state.stockpile.items.filter(s => s.id !== st.id)
+        if (items[st.itemIndex]) items[st.itemIndex].status = 'dismantled'
+        state.stats.itemsDismantled++
+        addLog('log.dismantled', { who: unit.name, item: st.kind, yields }, 'good')
+        emit('dismantle', { unitId: unit.id, kind: st.kind, yields })
+        endTask(unit)
+        return
+      }
+      case 'build': {
+        const st = state.structures.find(s => s.id === task.structureId)
+        if (!st || st.built) { endTask(unit); return }
+        if (task.phase === 'to-site') { if (walk()) { task.phase = 'working'; unit.workTimer = st.progress * st.buildTime; unit.workDuration = st.buildTime } return }
+        unit.facing = Math.atan2(st.x - unit.x, st.z - unit.z)
+        const done = work(unit, dt, st.buildTime)
+        st.progress = Math.min(1, Math.max(st.progress, unit.workTimer / st.buildTime))
+        if (!done) return
+        st.built = true
+        st.progress = 1
+        st.hp = st.maxHp
+        st.builderId = null
+        state.stats.structuresBuilt++
+        state.morale = Math.min(MORALE_STUB.MAX, state.morale + MORALE_STUB.CRAFT_BONUS)
+        addLog('log.built', { who: unit.name, kind: st.kind }, 'good')
+        emit('craft', { unitId: unit.id, kind: st.kind, structureId: st.id })
+        if (buildingDef(st.kind).radio) { state.radioPostAt = state.gameTime; notify('note.radioPost', {}, { tone: 'good', icon: 'radio' }) }
+        endTask(unit)
+        return
+      }
+      case 'explore': {
+        if (task.phase === 'go') {
+          if (walk() || state.exploredRooms.has(task.room)) { task.phase = 'look'; unit.workTimer = 0; unit.path = [] }
+          return
+        }
+        if (work(unit, dt, 1.2)) endTask(unit)
+        return
+      }
+      case 'search': {
+        if (task.phase === 'go') {
+          if (!walk()) return
+          task.phase = 'look'
+          return
+        }
+        if (task.phase === 'look') {
+          if (!work(unit, dt, 2)) return
+          task.hops++
+          const next = task.hops < 3 ? nearestUnexplored(unit, Infinity, baseDistance(unit.room)) : null
+          if (next != null && baseDistance(next) < baseDistance(unit.room) + 30) {
+            task.room = next
+            task.phase = 'go'
+            const r = world.rooms[next]
+            goTo(unit, r.x + r.w / 2, r.z + r.d / 2, next)
+            return
           }
-          state.stockpile.items = state.stockpile.items.filter(s => s.id !== stashed.id)
-          if (state.items[stashed.itemIndex]) state.items[stashed.itemIndex].status = 'dismantled'
-          state.stats.itemsDismantled += 1
-          addLog(`${unit.name} broke down ${stashed.label} (${partsText.join(', ')}).`, 'good')
-          emit('dismantle', { unitId: unit.id, kind: stashed.kind, yields: stashed.yields })
-          unit.task = null
-          unit.state = 'idle'
-          unit.animation = ANIMATIONS.IDLE
+          // Report and come home.
+          const food = task.foundFood
+          if (food) radio(unit, 'searchFood', { n: food }, { key: 'note.searchFood', params: { who: unit.name, n: food }, tone: 'good', icon: 'food' })
+          else radio(unit, 'searchDone')
+          task.phase = 'home'
+          const s = spotNearFire(unit, 1.6)
+          goTo(unit, s.x, s.z, state.base.room)
+          return
         }
+        if (walk()) endTask(unit)
+        return
       }
-      return
-    }
-
-    if (task.type === 'build') {
-      const struct = state.structures.find(s => s.id === task.structureId)
-      if (!struct || struct.built) {
-        unit.task = null; unit.state = 'idle'; unit.animation = ANIMATIONS.IDLE; return
-      }
-      if (task.phase === 'to-site') {
-        unit.animation = ANIMATIONS.RUN
-        if (moveAlongPath(unit, dt, walkSpeed)) {
-          task.phase = 'working'
-          unit.workTimer = 0
-          unit.workDuration = struct.buildTime / unit.workMult
-          unit.animation = ANIMATIONS.WORK
-        }
-      } else {
-        unit.animation = ANIMATIONS.WORK
-        unit.workTimer += dt
-        struct.progress = Math.min(1, unit.workTimer / unit.workDuration)
-        if (unit.workTimer >= unit.workDuration) {
-          struct.built = true
-          struct.progress = 1
-          struct.hp = struct.maxHp
-          struct.builderId = null
-          state.stats.structuresBuilt += 1
-          state.morale = Math.min(MORALE_STUB.MAX, state.morale + MORALE_STUB.CRAFT_BONUS)
-          addLog(`${unit.name} finished building ${struct.label}!`, 'good')
-          emit('craft', { unitId: unit.id, kind: struct.kind, structureId: struct.id })
-          unit.task = null
-          unit.state = 'idle'
-          unit.animation = ANIMATIONS.IDLE
-        }
-      }
-      return
-    }
-
-    if (task.type === 'rescue') {
-      const sv = state.survivors[task.survivorIndex]
-      if (!sv || sv.status === 'rescued') {
-        unit.task = null; unit.state = 'idle'; unit.animation = ANIMATIONS.IDLE; return
-      }
-      if (task.phase === 'to-survivor') {
-        unit.animation = ANIMATIONS.RUN
-        if (moveAlongPath(unit, dt, walkSpeed)) {
-          task.phase = 'recruiting'
-          unit.workTimer = 0
-          unit.workDuration = UNIT_DEFAULTS.RESCUE_TIME / unit.workMult
-          unit.animation = ANIMATIONS.WORK
-        }
-      } else if (task.phase === 'recruiting') {
-        unit.animation = ANIMATIONS.WORK
-        unit.workTimer += dt
-        if (unit.workTimer >= unit.workDuration) {
+      case 'rescue': {
+        const sv = state.survivors[task.survivorIndex]
+        if (!sv || sv.status === 'rescued') { endTask(unit); return }
+        if (task.phase === 'go') { if (walk()) task.phase = 'talk'; return }
+        if (task.phase === 'talk') {
+          if (!work(unit, dt, UNIT_DEFAULTS.RESCUE_TIME)) return
           sv.status = 'rescued'
           sv.assignedTo = null
-          const newcomer = {
-            id: `survivor-${sv.index}`,
-            name: sv.name,
-            trait: sv.trait,
-            traitDesc: sv.traitDesc,
-            suitColor: '#e4be38',
-            speedMult: sv.speedMult ?? 1,
-            workMult: sv.workMult ?? 1,
-            fatigueMult: sv.fatigueMult ?? 1,
-            moraleResist: sv.moraleResist ?? 0,
-            sightBonus: sv.sightBonus ?? 0,
-            belongings: [],
-            x: sv.x,
-            z: sv.z,
-            room: sv.room,
-            facing: 0,
-            state: 'move',
-            animation: ANIMATIONS.RUN,
-            task: { type: 'move', targetX: state.base.x, targetZ: state.base.z },
-            path: nav.findPath(sv.x, sv.z, state.base.x, state.base.z, { startRoom: sv.room, goalRoom: state.base.room }) ?? [],
-            hunger: 35,
-            tiredness: 30,
-            carryItem: null,
-            workTimer: 0,
-            workDuration: 0
-          }
+          const newcomer = newPerson({ ...sv, id: `survivor-${sv.index}`, suitColor: '#e4be38' }, sv.x, sv.z, sv.room, { hunger: 45, tiredness: 40, mode: 'auto' })
+          newcomer.task = { type: 'move', targetX: state.base.x, targetZ: state.base.z }
+          newcomer.state = 'move'
+          newcomer.animation = ANIMATIONS.RUN
+          newcomer.path = nav.findPath(sv.x, sv.z, state.base.x, state.base.z, { startRoom: sv.room, goalRoom: state.base.room }) ?? []
           state.squad.push(newcomer)
-          state.stats.survivorsRescued += 1
+          state.stats.survivorsRescued++
           state.morale = Math.min(MORALE_STUB.MAX, state.morale + MORALE_STUB.RESCUE_BONUS)
-          addLog(`${unit.name} rescued ${sv.name} (${sv.trait})! Returning to camp.`, 'good')
+          addLog('log.rescued', { who: unit.name, name: sv.name }, 'good')
+          radio(unit, 'rescued', { name: sv.name }, { key: 'note.rescued', params: { who: unit.name, name: sv.name }, tone: 'good', icon: 'rescue' })
           emit('rescue', { unitId: unit.id, newcomerId: newcomer.id })
-          // Escort back to base
-          unit.task = { type: 'move', targetX: state.base.x, targetZ: state.base.z }
-          unit.state = 'move'
-          unit.animation = ANIMATIONS.RUN
-          setUnitPath(unit, state.base.x, state.base.z, state.base.room)
+          task.phase = 'home'
+          const s = spotNearFire(unit, 1.6)
+          goTo(unit, s.x, s.z, state.base.room)
+          return
         }
+        if (walk()) endTask(unit)
+        return
       }
-      return
+      case 'defend': {
+        const threat = state.creatures.find(c => c.id === task.creatureId)
+        if (!threat) { endTask(unit); return }
+        const dist = Math.hypot(threat.x - unit.x, threat.z - unit.z)
+        if (dist > 2.2) {
+          if (!unit.path.length || (task.retarget = (task.retarget ?? 0) + dt) > 1) { task.retarget = 0; goTo(unit, threat.x, threat.z, threat.room) }
+          walk()
+        } else {
+          unit.animation = 'defend'
+          unit.facing = Math.atan2(threat.x - unit.x, threat.z - unit.z)
+          threat.hp -= CREATURE.DEFEND_DPS * (1 + 0.25 * unit.skills.nerve) * dt
+          gainXp(unit, dt)
+        }
+        return
+      }
+      default:
+        endTask(unit)
     }
+  }
 
-    if (task.type === 'defend') {
-      const threat = state.creatures.find(c => c.id === task.creatureId)
-      if (!threat) {
-        unit.task = null; unit.state = 'idle'; unit.animation = ANIMATIONS.IDLE; return
-      }
-      const dist = Math.hypot(threat.x - unit.x, threat.z - unit.z)
-      if (dist > 2.2) {
-        unit.animation = ANIMATIONS.RUN
-        if (unit.path.length === 0) setUnitPath(unit, threat.x, threat.z, threat.room)
-        moveAlongPath(unit, dt, walkSpeed)
-      } else {
-        unit.animation = ANIMATIONS.WORK
-        unit.facing = Math.atan2(threat.x - unit.x, threat.z - unit.z)
-        threat.hp -= CREATURE_STUB.DEFEND_DPS * dt
+  // ---- Meals ---------------------------------------------------------------------------------------
+  function updateMeals() {
+    if (state.phase !== 'active') return
+    const day = Math.floor(state.gameTime / DAY), minute = state.gameTime % DAY
+    for (const m of FOOD.MEALS) {
+      const at = day * DAY + m
+      if (minute >= m && minute < m + 20 && state.meal.last !== at) {
+        state.meal.last = at
+        state.meal.served = []
+        const need = state.squad.filter(u => u.hunger > FOOD.MEAL_FROM).length
+        addLog(state.stockpile.rations >= need ? 'log.meal' : state.stockpile.rations > 0 ? 'log.mealShort' : 'log.mealNone', { n: Math.min(need, state.stockpile.rations), need }, state.stockpile.rations >= need ? 'info' : 'warn')
+        emit('meal', {})
+        // People busy in camp stop for food; those away eat when back.
+        for (const u of state.squad) {
+          if (u.mode === 'auto' && atCamp(u) && !u.carryItem && u.hunger > FOOD.MEAL_FROM && state.stockpile.rations > 0 && u.task?.type !== 'defend' && u.task?.type !== 'eat') startEat(u)
+        }
       }
     }
   }
 
+  // ---- Creatures -----------------------------------------------------------------------------------
+  function spawnCreature() {
+    if (!state.base) return
+    const scored = world.rooms
+      .filter(r => r.id !== state.base.room && world.areas[r.area].kind !== 'pool')
+      .map(r => ({ r, d: baseDistance(r.id) }))
+      .filter(o => Number.isFinite(o.d) && o.d >= 22)
+      .sort((a, b) => Math.abs(a.d - 36) - Math.abs(b.d - 36))
+    const pick = scored[Math.floor(random() * Math.min(4, scored.length))]?.r ?? world.rooms.at(-1)
+    const cx = pick.x + pick.w / 2, cz = pick.z + pick.d / 2
+    const hp = CREATURE.MAX_HP + state.threat.attacks * CREATURE.HP_PER_ATTACK
+    const c = {
+      id: state.nextId++, x: cx, z: cz, room: pick.id, facing: 0, state: 'stalk', animation: ANIMATIONS.RUN,
+      hp, maxHp: hp, attackCooldown: 0, atCamp: 0, leaving: false,
+      path: nav.findPath(cx, cz, state.base.fireX, state.base.fireZ, { startRoom: pick.id, goalRoom: state.base.room }) ?? []
+    }
+    state.creatures.push(c)
+    state.threat.attacks++
+    state.stats.attacks++
+    addLog('log.creature', {}, 'danger')
+    notify('note.creature', {}, { tone: 'danger', icon: 'creature' })
+    emit('alert', { type: 'creature-spawn', creatureId: c.id })
+    return c
+  }
+  function scheduleNext() {
+    state.threat.nextAttack = state.gameTime + between(CREATURE.INTERVAL_DAYS) * DAY
+    state.threat.warned = false
+  }
   function updateCreatures(dt) {
     if (state.phase !== 'active' || !state.base) return
-
-    if (state.nextWaveMinutes !== null && state.gameTime >= state.nextWaveMinutes) {
-      spawnCreatureWave()
-      state.nextWaveMinutes = state.gameTime + CREATURE_STUB.WAVE_INTERVAL_MINUTES
+    const t = state.threat
+    if (t.nextAttack !== null && !state.creatures.length) {
+      if (!t.warned && state.gameTime >= t.nextAttack - CREATURE.WARNING_MINUTES) {
+        t.warned = true
+        addLog('log.warning', {}, 'warn')
+        emit('creature-warning', {})
+        const away = state.squad.find(u => baseDistance(u.room) > RADIO.RANGE)
+        if (away) radio(away, 'creatureNear', {}, { key: 'note.warning', params: { who: away.name }, tone: 'warn', icon: 'creature' })
+        else notify('note.warningCamp', {}, { tone: 'warn', icon: 'creature' })
+      }
+      if (state.gameTime >= t.nextAttack) { spawnCreature(); t.nextAttack = null }
     }
-
-    const builtJammers = state.structures.filter(s => s.kind === 'jammer' && s.built)
-    const builtWalls = state.structures.filter(s => s.kind === 'wall' && s.built)
-
+    const jammers = built('jam'), lamps = built('light')
     for (let i = state.creatures.length - 1; i >= 0; i--) {
       const c = state.creatures[i]
-      const distToBase = Math.hypot(c.x - state.base.x, c.z - state.base.z)
-      const jammed = builtJammers.length > 0 && distToBase < 9.5
-
-      if (jammed) {
-        c.hp -= CREATURE_STUB.JAMMER_DAMAGE_PER_SEC * builtJammers.length * dt
-      }
-
-      if (c.hp <= 0) {
+      const jammed = jammers.filter(j => Math.hypot(c.x - j.x, c.z - j.z) < buildingDef(j.kind).jam)
+      if (jammed.length) c.hp -= CREATURE.JAMMER_DAMAGE_PER_SEC * jammed.length * dt
+      const lit = lamps.some(l => Math.hypot(c.x - l.x, c.z - l.z) < buildingDef(l.kind).light)
+      if (c.hp <= 0 || (c.leaving && !c.path.length)) {
         state.creatures.splice(i, 1)
-        state.stats.creaturesRepelled += 1
-        addLog('The Backrooms creature recoiled and vanished into the halls.', 'good')
-        emit('creature-repelled', { creatureId: c.id })
+        if (c.hp <= 0) {
+          state.stats.creaturesRepelled++
+          addLog('log.repelled', {}, 'good')
+          notify('note.repelled', {}, { tone: 'good', icon: 'defend' })
+          emit('creature-repelled', { creatureId: c.id })
+        } else {
+          addLog('log.creatureLeft', {}, 'info')
+          emit('creature-left', { creatureId: c.id })
+        }
+        if (!state.creatures.length) scheduleNext()
         continue
       }
-
-      // Check barricades first
-      const nearWall = builtWalls.find(w => Math.hypot(w.x - c.x, w.z - c.z) < 2.1)
-      if (nearWall || distToBase <= CREATURE_STUB.ATTACK_RANGE) {
+      if (c.leaving) { c.animation = ANIMATIONS.RUN; moveAlongPath(c, dt, CREATURE.WALK_SPEED); continue }
+      const toFire = Math.hypot(c.x - state.base.fireX, c.z - state.base.fireZ)
+      const wall = state.structures.find(s => s.built && buildingDef(s.kind).defense && Math.hypot(s.x - c.x, s.z - c.z) < 2.1)
+      if (wall || toFire <= CREATURE.ATTACK_RANGE + 0.6) {
         c.state = 'attack'
         c.animation = ANIMATIONS.WORK
+        c.atCamp += dt
+        if (wall) c.facing = Math.atan2(wall.x - c.x, wall.z - c.z)
         c.attackCooldown -= dt
         if (c.attackCooldown <= 0) {
-          c.attackCooldown = CREATURE_STUB.ATTACK_COOLDOWN
-          if (nearWall) {
-            nearWall.hp -= CREATURE_STUB.WALL_DAMAGE
-            if (nearWall.hp <= 0) {
-              const slot = state.base.slots.find(s => s.id === nearWall.slotId)
-              if (slot) slot.occupiedBy = null
-              state.structures = state.structures.filter(s => s.id !== nearWall.id)
-              addLog('A Barricade Wall collapsed under attack!', 'danger')
-            }
+          c.attackCooldown = CREATURE.ATTACK_COOLDOWN
+          emit('creature-attack', { creatureId: c.id })
+          if (wall) damageStructure(wall, CREATURE.WALL_DAMAGE)
+          else {
+            const near = state.structures.filter(s => Math.hypot(s.x - c.x, s.z - c.z) < 3)
+            if (near.length) damageStructure(near[0], CREATURE.CAMP_DAMAGE)
+            const victim = state.squad.filter(u => Math.hypot(u.x - c.x, u.z - c.z) < 2.6).sort((a, b) => a.skills.nerve - b.skills.nerve)[0]
+            if (victim) { victim.tiredness = Math.min(100, victim.tiredness + 22); state.morale = Math.max(0, state.morale - 1 * (1 - victim.skills.nerve * SKILL_EFFECT.nerve)) }
           }
         }
+        if (c.atCamp > CREATURE.GIVE_UP_SECONDS) leave(c)
       } else {
         c.state = 'approach'
         c.animation = ANIMATIONS.RUN
-        const spd = CREATURE_STUB.WALK_SPEED * (jammed ? CREATURE_STUB.JAMMED_SPEED_MULT : 1)
+        if (!c.path.length) c.path = nav.findPath(c.x, c.z, state.base.fireX, state.base.fireZ, { startRoom: c.room, goalRoom: state.base.room }) ?? []
+        const spd = CREATURE.WALK_SPEED * (jammed.length ? CREATURE.JAMMED_SPEED_MULT : 1) * (lit ? CREATURE.LIT_SPEED_MULT : 1)
         moveAlongPath(c, dt, spd)
+        c.atCamp += dt * 0.25
+        if (c.atCamp > CREATURE.GIVE_UP_SECONDS) leave(c)
       }
+    }
+  }
+  function leave(c) {
+    if (c.leaving) return
+    c.leaving = true
+    const far = world.rooms.filter(r => baseDistance(r.id) > 30)
+    const r = far[Math.floor(random() * far.length)] ?? world.rooms[0]
+    c.path = nav.findPath(c.x, c.z, r.x + r.w / 2, r.z + r.d / 2, { startRoom: c.room, goalRoom: r.id }) ?? []
+  }
+
+  // ---- Radio post: calls from survivors nobody has found yet ----------------------------------------
+  function updateRadioPost() {
+    if (state.radioPostAt === null || !hasRadioPost()) return
+    if (state.gameTime - state.radioPostAt < DAY * 0.45) return
+    state.radioPostAt = state.gameTime
+    const unknown = state.survivors.filter(sv => sv.status === 'waiting' && !state.knownSurvivors.includes(sv.index))
+      .sort((a, b) => baseDistance(a.room) - baseDistance(b.room))[0]
+    if (!unknown) return
+    state.knownSurvivors.push(unknown.index)
+    addLog('log.radioCall', { name: unknown.name }, 'good')
+    notify('note.radioCall', { name: unknown.name }, { tone: 'good', icon: 'radio', radioFrom: unknown.name, line: 'call' })
+    emit('radio', { unitId: null, name: unknown.name, line: 'call', params: {} })
+    emit('survivor-found', { survivorIndex: unknown.index })
+  }
+
+  // Grow beds: fungus trays that slowly add rations.
+  function updateGrowth(dt) {
+    if (state.phase !== 'active') return
+    for (const st of state.structures) {
+      const g = st.built && buildingDef(st.kind).grow
+      if (!g) continue
+      st.grown = (st.grown ?? 0) + g * dt * CLOCK.GAME_MINUTES_PER_REAL_SEC / DAY
+      if (st.grown >= 1 && state.stockpile.rations < foodCap()) {
+        st.grown -= 1
+        state.stockpile.rations++
+        emit('grow', { structureId: st.id })
+      } else if (st.grown > 1) st.grown = 1
     }
   }
 
   function updateMorale(dt) {
     if (state.phase !== 'active' || !state.base) return
-
     let delta = MORALE_STUB.CAMPFIRE_GAIN_PER_SEC
-    const shelters = state.structures.filter(s => s.kind === 'house' && s.built).length
-    delta += Math.min(2, shelters) * MORALE_STUB.SHELTER_GAIN_PER_SEC
-
-    const avgResist = state.squad.reduce((s, u) => s + u.moraleResist, 0) / Math.max(1, state.squad.length)
+    for (const s of state.structures) if (s.built && buildingDef(s.kind).morale) delta += buildingDef(s.kind).morale
     let loss = 0
     for (const u of state.squad) {
-      if (u.hunger > 75) loss += MORALE_STUB.HUNGRY_LOSS_PER_SEC
-      if (u.tiredness > 85) loss += MORALE_STUB.TIRED_LOSS_PER_SEC
+      const calm = 1 - Math.min(0.75, u.moraleResist + u.skills.nerve * SKILL_EFFECT.nerve)
+      if (u.hunger >= FOOD.STARVING) loss += MORALE_STUB.HUNGRY_LOSS_PER_SEC * calm
+      if (u.tiredness > 92) loss += MORALE_STUB.TIRED_LOSS_PER_SEC * calm
     }
-    const attacking = state.creatures.some(c => c.state === 'attack')
-    if (attacking) loss += MORALE_STUB.CREATURE_LOSS_PER_SEC
-
-    delta -= loss * (1 - avgResist)
-    state.morale = Math.max(MORALE_STUB.MIN, Math.min(MORALE_STUB.MAX, state.morale + delta * dt))
-
+    if (state.creatures.some(c => c.state === 'attack')) loss += MORALE_STUB.CREATURE_LOSS_PER_SEC
+    state.morale = Math.max(MORALE_STUB.MIN, Math.min(MORALE_STUB.MAX, state.morale + (delta - loss) * dt))
     if (state.morale <= 0) {
       state.phase = 'gameover'
       setSpeed(0)
-      addLog('Camp morale collapsed. The expedition has fallen.', 'danger')
+      addLog('log.gameover', {}, 'danger')
       emit('gameover', { day: formatClock(state.gameTime).day })
     }
   }
 
   function step(realDt) {
     if (state.paused || state.speed === 0 || state.phase === 'gameover') return
-    const clamped = Math.min(0.25, Math.max(0, realDt))
-    const dt = clamped * state.speed
+    const dt = Math.min(0.25, Math.max(0, realDt)) * state.speed
     if (dt <= 0) return
-
     state.elapsedSeconds += dt
     state.gameTime += dt * CLOCK.GAME_MINUTES_PER_REAL_SEC
-
-    for (const unit of state.squad) {
-      updateUnit(unit, dt)
-    }
+    updateMeals()
+    for (const unit of [...state.squad]) updateUnit(unit, dt)
     updateCreatures(dt)
+    updateRadioPost()
+    updateGrowth(dt)
     updateMorale(dt)
   }
 
-  function getSnapshot() {
-    const clock = formatClock(state.gameTime)
-    return {
-      phase: state.phase,
-      clock,
-      speed: state.speed,
-      paused: state.paused,
-      morale: Math.round(state.morale),
-      rations: state.stockpile.rations,
-      materials: { ...state.stockpile.materials },
-      stashedItems: state.stockpile.items.length,
-      structures: state.structures.length,
-      squadSize: state.squad.length,
-      creatures: state.creatures.length,
-      exploredCount: state.exploredRooms.size,
-      totalRooms: world.rooms.length,
-      stats: { ...state.stats }
+  // What the camp is doing right now, for the interface: activity -> count.
+  function campSummary() {
+    const out = {}
+    for (const u of state.squad) {
+      const k = activityKind(u)
+      out[k] = (out[k] ?? 0) + 1
     }
+    return out
+  }
+  function activityKind(u) {
+    const t = u.task?.type
+    if (u.panic) return 'hide'
+    if (!t || t === 'idle') return 'idle'
+    if (t === 'haul') return u.carryItem?.food || items[u.task.itemIndex]?.food ? 'food' : 'haul'
+    if (t === 'dismantle') return 'salvage'
+    if (t === 'plant-flag' || t === 'setup-camp') return 'setup'
+    return t
+  }
+  function daysOfFood() {
+    const perDay = Math.max(1, state.squad.length) * FOOD.MEALS.length
+    return state.stockpile.rations / perDay
   }
 
-  // Save games: the whole state is plain data that refers to items, survivors and structures by
-  // index or id, so it round-trips through JSON. The world itself is rebuilt from the seed.
+  // Save games: plain data that refers to items, survivors and structures by index or id.
   function serialize() {
-    const { world: _world, exploredRooms, ...rest } = state
-    return JSON.parse(JSON.stringify({ ...rest, exploredRooms: [...exploredRooms] }))
+    const { world: _w, exploredRooms, ...rest } = state
+    return JSON.parse(JSON.stringify({ ...rest, exploredRooms: [...exploredRooms], version: 3 }))
   }
-
   function restore(data) {
-    if (!data || data.seed !== world.seed || data.items?.length !== items.length) return false
+    if (!data || data.version !== 3 || data.seed !== world.seed || data.items?.length !== items.length) return false
     const copy = JSON.parse(JSON.stringify(data))
     copy.items.forEach((it, i) => Object.assign(items[i], it))
-    copy.survivors.forEach((sv, i) => Object.assign(survivors[i], sv))
+    copy.survivors.forEach((sv, i) => Object.assign(state.survivors[i], sv))
     for (const key of Object.keys(copy)) {
-      if (key === 'items' || key === 'survivors' || key === 'exploredRooms' || key === 'seed') continue
+      if (key === 'items' || key === 'survivors' || key === 'exploredRooms' || key === 'seed' || key === 'version') continue
       state[key] = copy[key]
     }
     state.exploredRooms = new Set(copy.exploredRooms)
+    baseDist = null
+    rebuildSolids()
+    world.rooms.forEach(r => nav.invalidateRoom(r.id))
     return true
   }
 
   return {
-    state,
-    nav,
-    step,
-    serialize,
-    restore,
-    selectBase,
-    setSpeed,
-    togglePause,
-    canAfford,
-    commandScavenge,
-    commandFoodRun,
-    commandRescue,
-    commandDismantle,
-    commandCraft,
-    commandRest,
-    commandMove,
-    commandDefend,
-    spawnCreatureWave,
-    getSnapshot
+    state, nav, step, serialize, restore, selectBase, setSpeed, togglePause, canAfford,
+    canPlace, placeBuilding, removeBuilding,
+    commandMove, commandScavenge, commandFoodTrip, commandSearch, commandRescue, commandRest, commandDefend, commandAuto,
+    setPriority, setPreset, setRange, spendSkill,
+    spawnCreature, campSummary, activityKind, daysOfFood, foodCap, baseDistance, isLit,
+    footprint, buildings: BUILDINGS
   }
 }

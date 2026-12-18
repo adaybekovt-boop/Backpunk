@@ -6,7 +6,8 @@
 const SCALE = 5 // 20 cm cells (5 cells per meter)
 const MARGIN = 0.24 // obstacle clearance in meters (verify.js guarantees 0.26m)
 
-export function createNavigator(world, isItemSolid = () => true) {
+// extraSolids(roomId): more boxes {x, z, w, d} that block walking (buildings); call invalidateRoom after a change.
+export function createNavigator(world, isItemSolid = () => true, extraSolids = () => []) {
   const { rooms, passages, obstacles, items } = world
   const adj = rooms.map(() => [])
   const roomObstacles = rooms.map(() => [])
@@ -74,6 +75,7 @@ export function createNavigator(world, isItemSolid = () => true) {
     for (const { item, index } of roomItems[roomId]) {
       if (isItemSolid(index)) markSolid(item)
     }
+    for (const box of extraSolids(roomId)) markSolid(box)
 
     cached = { r, w, d, grid }
     gridCache.set(roomId, cached)
