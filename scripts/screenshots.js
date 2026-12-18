@@ -11,26 +11,40 @@ const executablePath=process.env.BROWSER_PATH ||
 let browser
 try {
   browser=await chromium.launch({executablePath,args:['--enable-unsafe-swiftshader','--use-angle=swiftshader']})
+  const errors=[]
   const page=await browser.newPage({viewport:{width:1800,height:1300}})
-  page.on('pageerror',err=>console.error(err))
-  page.on('console',msg=>{if(msg.type()==='error') console.error(msg.text())})
+  page.on('pageerror',err=>errors.push(err.message))
+  page.on('console',msg=>{if(msg.type()==='error') errors.push(msg.text())})
   for (const seed of ['threshold','kelowna','echo-91']) {
     await page.goto(url+'/?seed='+seed)
     await page.waitForFunction(()=>window.complex!==undefined,null,{timeout:15000})
     await page.screenshot({path:'screenshots/'+seed+'.png'})
     console.log(seed,await page.evaluate(()=>window.complex.world.rooms.length))
     if (seed==='threshold') {
-      const view=await page.evaluate(()=>{
-        const {world,focus}=window.complex
-        const around=(a,b)=>Math.abs(a.x-b.x)<9 && Math.abs(a.z-b.z)<6
-        const score=a=>world.items.filter(b=>around(a,b)).length+
-          3*new Set(world.anomalies.filter(b=>around(a,b)).map(b=>b.kind)).size
-        const p=world.anomalies.filter(a=>a.kind==='wrongScale').sort((a,b)=>score(b)-score(a))[0]
-        focus(p.x,p.z,16,.57)
-        return p
-      })
-      console.log('detail',view)
-      await page.screenshot({path:'screenshots/detail.png'})
+      await page.setViewportSize({width:1440,height:960})
+      for(const name of ['yellow','classroom','residence','pool','detail','red','household','chamber','gallery','showroom','outpost','slope']){
+        const frame=await page.evaluate(name=>{
+          const {frames,focus}=window.complex
+          if(!frames[name])return
+          focus(...frames[name])
+          return frames[name]
+        },name)
+        if(!frame)continue
+        console.log(name,frame)
+        await page.screenshot({path:'screenshots/'+name+'.png'})
+      }
+      await page.setViewportSize({width:1800,height:1300})
     }
   }
+  await page.keyboard.press('1')
+  await page.keyboard.press('t')
+  await page.mouse.wheel(0,-120)
+  await page.keyboard.press('0')
+  const same=await page.evaluate(async()=>{
+    const data=await (await fetch('/world.json?seed=echo-91')).json()
+    return JSON.stringify(data)===JSON.stringify(window.complex.world)
+  })
+  if(!same)throw Error('Browser world differs from Node export')
+  if(errors.length)throw Error(errors.join('\n'))
+  console.log('Node and browser data match. WebGL reported no errors.')
 } finally {await browser?.close();server.close()}

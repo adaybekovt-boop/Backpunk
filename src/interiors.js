@@ -132,7 +132,10 @@ export function dress(world,rng){
       case 'showroom':
         for(let x=r.x+3;x<r.x+r.w-1.9;x+=5.4)
           for(let z=r.z+2.5;z<r.z+r.d-1.6;z+=4.6){
-            put('lounge',x,z);put('coffee',x,z+1.25);put('armchair',x+1.94,z+.38,3)
+            const variant=Math.abs(Math.floor(x*11+z*7))%5
+            if(variant!==3)put('lounge',x,z,variant===2?2:0)
+            if(variant!==1)put('coffee',x,z+1.25)
+            if(variant!==4)put('armchair',x+1.94,z+.38,3)
           }
         against('shelf');break
       case 'gallery':
@@ -151,6 +154,17 @@ export function dress(world,rng){
         against('shelf');against('lounge',1)
         for(let j=0;j<7;j++)put('block',cx+rng.int(-2,2),cz+rng.int(-2,2))
     }
+  }
+  // A clipped corner fits wholly inside its bounding box, away from
+  // central aisles, doorway reveals and furniture.
+  for(const r of rooms){
+    if(kind(r)!=='common' || reserved.has(r.id) || slopes.has(r.id) || rng.roll()>.44)continue
+    const turn=rng.int(0,3),w=1.13
+    const x=r.x+([0,3].includes(turn)?r.w-.76:.76)
+    const z=r.z+([0,1].includes(turn)?.76:r.d-.76)
+    if(doors[r.id].some(p=>Math.abs(p.x-x)<2.9 && Math.abs(p.z-z)<2.9))continue
+    if(taken[r.id].some(o=>Math.abs(o.x-x)<o.w/2+.7 && Math.abs(o.z-z)<o.d/2+.7))continue
+    world.obstacles.push({kind:'chamfer',room:r.id,x,z,w,d:w,h:r.height,turn})
   }
   world.lamps=lamps.filter(l=>!fixtures.some(f=>f.room===l.room && Math.hypot(f.x-l.x,f.z-l.z)<2.9))
   world.lamps.push(...fixtures)

@@ -12,7 +12,7 @@ export function start(port=4173) {
       return res.end(JSON.stringify(generate(url.searchParams.get('seed')??crypto.randomUUID())))
     }
     const file=path==='/'?'/index.html':path
-    if(!['/index.html','/node_modules/three/build/three.module.js',
+    if(!['/index.html','/node_modules/three/examples/jsm/geometries/RoundedBoxGeometry.js','/node_modules/three/build/three.module.js',
         '/node_modules/three/build/three.core.js'].includes(file) && !/^\/src\/[a-z]+\.js$/.test(file))
       return res.writeHead(404).end()
     try {

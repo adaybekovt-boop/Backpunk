@@ -17,10 +17,12 @@ export function views(world){
   }
   const basin=world.obstacles.filter(i=>i.kind==='basin').sort((a,b)=>b.w*b.d-a.w*a.d)[0]
   if(basin)result.pool=[basin.x-basin.w/2+2.5,basin.z-basin.d/2+1.6,10.4,.91,.52]
+  const lit=world.lamps.filter(l=>l.turn===1)
   const r=roomOf('common',(r,list)=> (r.w===4 && r.d>=12?15:0)+
+    (list.some(o=>o.kind==='chair' && lit.some(l=>l.room===r.id && Math.hypot(l.x-o.x,l.z-o.z)<1.2))?19:0)+
     (list.some(o=>o.kind==='chair') && list.some(o=>o.kind==='gearCase')?30:0)+list.length)
   const p=items[r.id].find(i=>i.kind==='chair')||items[r.id].find(i=>i.kind==='gearCase')||{x:r.x+r.w/2,z:r.z+r.d/2}
-  result.yellow=[r.x+r.w/2,p.z-.9,6.4,1.025,.55]
+  result.yellow=[r.x+r.w/2-.42,p.z-1.21,6.5,1.047,.53]
   const a=world.anomalies.filter(a=>a.kind==='wrongScale' && kinds(world.rooms[a.room])==='common')
     .sort((a,b)=>items[b.room].length-items[a.room].length || b.scale-a.scale)[0]
   if(a)result.detail=[a.x,a.z,9.7,.88,.43]
