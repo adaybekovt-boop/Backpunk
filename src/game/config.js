@@ -207,6 +207,11 @@ export const PRIORITY_PRESETS = Object.freeze({
 export const WORK_RANGES = Object.freeze({ near: 30, wide: 60, any: Infinity })
 export const CAMP_RADIUS = 11 // metres from the fire where buildings can go
 
+// Persistent roles a person keeps doing on their own until reassigned (or overridden by a direct order).
+export const ROLE_NONE = 'none'
+export const ROLES = Object.freeze(['resources', 'food', 'builder', 'scout', 'guard', 'rest'])
+export const GUARD = Object.freeze({ PATROL_RADIUS: 3.8, WATCH_SECONDS: 12, INTERCEPT_RANGE: 22 })
+
 // Food: two meals a day at fixed hours; everyone at camp eats one ration. People away eat when back.
 export const FOOD = Object.freeze({
   MEALS: [7 * 60, 19 * 60],   // minutes of the day

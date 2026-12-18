@@ -31,7 +31,10 @@ sessionStorage.removeItem(AUTOSTART_KEY)
 const skipMenu = query.get('menu') === '0'
 const wantContinue = autostart === 'continue' && save
 const seed = query.get('seed') || (autostart === 'new' ? null : save?.seed) || crypto.randomUUID().slice(0, 8)
-const world = generate(seed)
+const tLoadStart = performance.now()
+const mapSize = query.get('map') === 'small' ? 'small' : 'large'
+const world = generate(seed, { size: mapSize })
+const tGenDone = performance.now()
 
 const canvas = document.createElement('canvas')
 document.body.append(canvas)
@@ -148,6 +151,12 @@ function buildingOp(op, id) {
 const ui = createUI(sim, {
   onSelectUnit: selectUnit,
   onOrder: order,
+  onSetRole: (id, role) => sim.setRole(id, role),
+  onRoleCommand: role => {
+    const id = uiState.selectedUnitId
+    if (!id) return false
+    return sim.setRole(id, role)
+  },
   onSkill: skill => sim.spendSkill(uiState.selectedUnitId, skill),
   onPlace: kind => startPlacing(kind),
   onBuilding: buildingOp,
@@ -180,11 +189,25 @@ const ui = createUI(sim, {
   }
 }, { settings, sound, world, project: (x, z, h) => cam.worldToScreen(x, z, h) })
 
+const tBeforeAssets = performance.now()
 await loadVisuals()
+const tAssetsDone = performance.now()
 const gfx = createGameRenderer(world, sim, cam, {
   canvas, assets: createGameAssets(createPlaceholderAssets()),
   settings: { pixelRatio: PIXEL_RATIO[settings.resolution] ?? 2, bloom: settings.bloom, grain: settings.grain }
 })
+const tRenderDone = performance.now()
+const loadMetrics = {
+  mapSize,
+  rooms: world.rooms.length,
+  walls: world.walls.length,
+  items: world.items.length,
+  lamps: world.lamps.length,
+  genMs: Math.round(tGenDone - tLoadStart),
+  assetsMs: Math.round(tAssetsDone - tBeforeAssets),
+  sceneBuildMs: Math.round(tRenderDone - tAssetsDone),
+  totalMs: Math.round(tRenderDone - tLoadStart)
+}
 applySettings()
 
 // ---- Save, continue, new game ------------------------------------------------------------------
@@ -488,6 +511,7 @@ addEventListener('keydown', e => {
   if (e.code === 'Escape') {
     if (ui.isMenuOpen()) closeMenu()
     else if (ui.isContextOpen()) ui.closeContext()
+    else if (ui.isRolePickerOpen()) ui.closeRolePicker()
     else if (uiState.help || uiState.camp) closeSheets()
     else if (uiState.placing || uiState.tool) stopPlacing()
     else if (uiState.buildMenu) toggleBuildMenu(false)
@@ -523,7 +547,7 @@ addEventListener('keydown', e => {
 for (const type of ['pointerdown', 'keydown']) addEventListener(type, () => sound.unlock(), { once: true, capture: true })
 
 // ---- Frame loop --------------------------------------------------------------------------------
-const roomAt = (x, z) => world.rooms.find(r => x >= r.x && x <= r.x + r.w && z >= r.z && z <= r.z + r.d)
+const roomAt = (x, z) => world.rooms[sim.nav.roomAt(x, z)]
 const surfaceOf = kind => kind === 'pool' ? 'wet' : kind === 'common' || kind === 'chamber' || kind === 'office' ? 'carpet' : 'hard'
 function soundScene() {
   const s = sim.state, c = cam.getState()
@@ -531,7 +555,7 @@ function soundScene() {
   return {
     listener: { x: c.x, z: c.z, span: c.span }, paused: s.paused, speed: s.speed, inMenu: !playing,
     units: s.squad.map(u => {
-      const r = roomAt(u.x, u.z)
+      const r = world.rooms[u.room] ?? roomAt(u.x, u.z)
       const moving = (u.path?.length ?? 0) > 0
       return { id: u.id, x: u.x, z: u.z, animation: u.animation ?? (moving ? (u.carryItem ? 'carry' : 'run') : u.state), surface: surfaceOf(r ? world.areas[r.area].kind : 'common') }
     }),
@@ -583,4 +607,4 @@ requestAnimationFrame(frame)
 
 window.complex = { world, focus: (x, z, span = 22) => cam.focus(x, z, span, false), home: () => cam.overview(), fixtures: gfx.fixtures }
 window.backpunk = { sim, cam, gfx, sound, ui, uiState, settings, selectUnit, updateHover, command, saveGame, openMenu, closeMenu, newGame, continueGame,
-  toggleBuildMenu, startPlacing, stopPlacing, toggleRemoveTool, buildingOp, contextAt, personMenu, isPlaying: () => playing }
+  toggleBuildMenu, startPlacing, stopPlacing, toggleRemoveTool, buildingOp, contextAt, personMenu, isPlaying: () => playing, loadMetrics }

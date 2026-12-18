@@ -11,6 +11,7 @@
 import {
   ANIMATIONS, CLOCK, UNIT_DEFAULTS, STARTING_SQUAD, SURVIVOR_ROSTER, MORALE_STUB, CREATURE, FOOD,
   BUILDINGS, buildingDef, WORK_TYPES, DEFAULT_PRIORITIES, PRIORITY_PRESETS, WORK_RANGES, CAMP_RADIUS,
+  ROLES, ROLE_NONE, GUARD,
   SKILLS, SKILL_MAX, SKILL_EFFECT, XP_PER_LEVEL, DARK_SLOW, FIRE_LIGHT, RADIO, salvageYield
 } from './config.js'
 import { createNavigator } from './pathfinding.js'
@@ -127,9 +128,9 @@ export function createSimulation(world, { onEvent = () => {} } = {}) {
       moraleResist: tpl.moraleResist ?? 0, sightBonus: tpl.sightBonus ?? 0,
       belongings: (tpl.belongings ?? []).map(b => ({ ...b })),
       x, z, room, facing: 0, state: 'idle', animation: ANIMATIONS.IDLE, task: null, path: [],
-      mode: 'auto', auto: true, hunger: 10, tiredness: 8, carryItem: null, workTimer: 0, workDuration: 0,
+      mode: 'auto', auto: true, role: ROLE_NONE, hunger: 10, tiredness: 8, carryItem: null, workTimer: 0, workDuration: 0,
       skills: { work: 0, carry: 0, dark: 0, nerve: 0 }, xp: 0, level: 0, points: 0,
-      far: false, lastRadio: -99, ateAt: null, panic: false, ...extra
+      far: false, lastRadio: -99, ateAt: null, panic: false, idleReason: null, ...extra
     }
   }
   const startOffsets = [[0, 0], [-0.95, 0.75], [0.95, 0.75], [-0.95, -0.75], [0.95, -0.75]]
@@ -167,7 +168,7 @@ export function createSimulation(world, { onEvent = () => {} } = {}) {
   let baseDist = null // route metres from the camp room to every room
   function baseDistance(room) {
     if (!state.base) return 0
-    if (!baseDist) baseDist = world.rooms.map(r => nav.roomDistance(state.base.room, r.id))
+    if (!baseDist) baseDist = nav.allRoomDistances(state.base.room)
     return baseDist[room] ?? Infinity
   }
   const hasRadioPost = () => state.structures.some(s => s.built && buildingDef(s.kind).radio)
@@ -188,7 +189,8 @@ export function createSimulation(world, { onEvent = () => {} } = {}) {
   }
 
   function revealAround(unit, x, z, sightRadius) {
-    for (const r of world.rooms) {
+    const near = nav.roomsNear(x, z, sightRadius)
+    for (const r of near) {
       if (state.exploredRooms.has(r.id)) continue
       const cx = Math.max(r.x, Math.min(r.x + r.w, x))
       const cz = Math.max(r.z, Math.min(r.z + r.d, z))
@@ -516,22 +518,119 @@ export function createSimulation(world, { onEvent = () => {} } = {}) {
     if (job.type === 'explore') return baseDistance(job.room)
     return 0
   }
-  function nearestUnexplored(unit, range = Infinity, minDist = 0, skip = []) {
-    let best = null, bd = Infinity
+  function nearestUnexplored(unit, range = Infinity, minDist = 0, skip = [], { preferFar = false } = {}) {
+    let best = null, bestScore = preferFar ? -Infinity : Infinity
     for (const p of world.passages) {
       if (p.kind === 'crawl') continue
       for (const [from, to] of [[p.a, p.b], [p.b, p.a]]) {
         if (!state.exploredRooms.has(from) || state.exploredRooms.has(to) || skip.includes(to)) continue
         const d = baseDistance(to)
         if (d > range || d < minDist) continue
-        if (d < bd) { bd = d; best = to }
+        if (preferFar ? d > bestScore : d < bestScore) { bestScore = d; best = to }
       }
     }
     return best
   }
 
+  function guardPost(unit, post = 0) {
+    const idx = Math.max(0, state.squad.indexOf(unit))
+    const angle = (idx * 1.57 + post * 1.57 + 0.35)
+    const r = world.rooms[state.base.room]
+    const cx = state.base.fireX + Math.cos(angle) * GUARD.PATROL_RADIUS
+    const cz = state.base.fireZ + Math.sin(angle) * GUARD.PATROL_RADIUS
+    return {
+      x: Math.max(r.x + 0.8, Math.min(r.x + r.w - 0.8, cx)),
+      z: Math.max(r.z + 0.8, Math.min(r.z + r.d - 0.8, cz)),
+      angle
+    }
+  }
+
+  function findRoleJob(unit) {
+    const role = unit.role
+    if (!role || role === ROLE_NONE) return null
+    const alert = state.threat.warned || state.creatures.length > 0
+    unit.idleReason = null
+
+    if (role === 'rest') {
+      const bed = state.structures.filter(s => s.built && buildingDef(s.kind).beds && s.sleepers.length < buildingDef(s.kind).beds)
+        .sort((a, b) => buildingDef(b.kind).rest - buildingDef(a.kind).rest)[0]
+      return { type: 'rest', phase: 'go', bedId: bed?.id ?? null, why: 'role', role: 'rest', workType: 'rest' }
+    }
+    if (role === 'guard') {
+      const threat = state.creatures.find(c => Math.hypot(c.x - state.base.fireX, c.z - state.base.fireZ) < GUARD.INTERCEPT_RANGE)
+      if (threat) return { type: 'defend', creatureId: threat.id, why: 'role', role: 'guard', workType: 'guard' }
+      const post = ((unit.guardPost ?? 0) + 1) % 4
+      unit.guardPost = post
+      const pt = guardPost(unit, post)
+      return { type: 'guard', x: pt.x, z: pt.z, faceAngle: pt.angle, phase: 'go', watchTime: 0, why: 'role', role: 'guard', workType: 'guard' }
+    }
+    if (role === 'builder') {
+      let best = null, bd = Infinity
+      for (const st of state.structures) {
+        if (st.builderId || (st.built && !st.removing)) continue
+        const d = Math.hypot(st.x - unit.x, st.z - unit.z)
+        if (d < bd) { bd = d; best = st }
+      }
+      if (!best) { unit.idleReason = 'noPlans'; return null }
+      return { type: best.built ? 'demolish' : 'build', structureId: best.id, phase: 'to-site', why: 'role', role: 'builder', workType: 'build' }
+    }
+    if (role === 'resources') {
+      const stashed = state.stockpile.items.find(s => !s.dismantlingBy)
+      if (stashed) return { type: 'dismantle', stashedId: stashed.id, phase: 'to-bench', why: 'role', role: 'resources', workType: 'salvage' }
+      if (alert) { unit.idleReason = 'alert'; return null }
+      let best = null, bs = Infinity
+      for (const it of items) {
+        if (it.status !== 'world' || it.food || !state.exploredRooms.has(it.room)) continue
+        const s = itemScore(unit, it)
+        if (s < bs) { bs = s; best = it }
+      }
+      if (best) return { type: 'haul', itemIndex: best.index, phase: 'to-item', why: 'role', role: 'resources', workType: 'haul' }
+      const taken = state.squad.map(u => (u.task?.type === 'explore' || u.task?.type === 'search') ? u.task.room : null)
+      const room = nearestUnexplored(unit, Infinity, 0, taken)
+      if (room != null) return { type: 'explore', room, phase: 'go', why: 'role', role: 'resources', workType: 'explore' }
+      unit.idleReason = 'noItems'
+      return null
+    }
+    if (role === 'food') {
+      if (state.stockpile.rations >= foodCap()) { unit.idleReason = 'full'; return null }
+      const kitchen = freeKitchen(unit)
+      if (kitchen) return { type: 'cook', kitchenId: kitchen.id, phase: 'go', why: 'role', role: 'food', workType: 'food' }
+      if (alert) { unit.idleReason = 'alert'; return null }
+      let best = null, bs = Infinity
+      for (const it of items) {
+        if (it.status !== 'world' || !state.exploredRooms.has(it.room)) continue
+        const edible = it.food || (it.yields.rations ?? 0) > 0
+        if (!edible) continue
+        const s = itemScore(unit, it)
+        if (s < bs) { bs = s; best = it }
+      }
+      if (best) return { type: 'haul', itemIndex: best.index, phase: 'to-item', why: 'role', role: 'food', workType: 'food' }
+      const taken = state.squad.map(u => (u.task?.type === 'explore' || u.task?.type === 'search') ? u.task.room : null)
+      const room = nearestUnexplored(unit, Infinity, 0, taken)
+      if (room != null) return { type: 'explore', room, phase: 'go', why: 'role', role: 'food', workType: 'food' }
+      unit.idleReason = 'noFood'
+      return null
+    }
+    if (role === 'scout') {
+      if (alert) { unit.idleReason = 'alert'; return null }
+      let sv = null, bd = Infinity
+      for (const c of state.survivors) {
+        if (c.status !== 'waiting' || c.assignedTo || !state.knownSurvivors.includes(c.index)) continue
+        const d = baseDistance(c.room)
+        if (d < bd) { bd = d; sv = c }
+      }
+      if (sv) return { type: 'rescue', survivorIndex: sv.index, phase: 'go', why: 'role', role: 'scout', workType: 'rescue' }
+      const taken = state.squad.map(u => (u.task?.type === 'explore' || u.task?.type === 'search') ? u.task.room : null)
+      const room = nearestUnexplored(unit, Infinity, 0, taken, { preferFar: true })
+      if (room != null) return { type: 'explore', room, phase: 'go', why: 'role', role: 'scout', workType: 'explore' }
+      unit.idleReason = 'explored'
+      return null
+    }
+    return null
+  }
+
   function startJob(unit, job) {
-    job.why = 'work'
+    if (!job.why) job.why = 'work'
     setTask(unit, job, 'auto')
     if (job.type === 'build' || job.type === 'demolish') {
       const st = state.structures.find(s => s.id === job.structureId)
@@ -555,6 +654,26 @@ export function createSimulation(world, { onEvent = () => {} } = {}) {
       goTo(unit, r.x + r.w / 2, r.z + r.d / 2, r.id)
     } else if (job.type === 'cook') {
       goToKitchen(unit, job)
+    } else if (job.type === 'rescue') {
+      const sv = state.survivors[job.survivorIndex]
+      sv.status = 'targeted'
+      sv.assignedTo = unit.id
+      goTo(unit, sv.x, sv.z, sv.room)
+    } else if (job.type === 'guard') {
+      goTo(unit, job.x, job.z, state.base.room)
+    } else if (job.type === 'defend') {
+      const threat = state.creatures.find(c => c.id === job.creatureId)
+      if (threat) goTo(unit, threat.x, threat.z, threat.room)
+    } else if (job.type === 'rest') {
+      const bed = job.bedId != null ? state.structures.find(s => s.id === job.bedId) : null
+      if (bed) {
+        bed.sleepers.push(unit.id)
+        const spot = workSpot(bed)
+        goTo(unit, spot.x, spot.z, bed.room)
+      } else {
+        const s = spotNearFire(unit, 1.15)
+        goTo(unit, s.x, s.z, state.base.room)
+      }
     }
   }
   function goToKitchen(unit, task) {
@@ -585,14 +704,30 @@ export function createSimulation(world, { onEvent = () => {} } = {}) {
     }
   }
 
-  // What an auto person does next. Needs first, then the most wanted work.
+  // What an auto person does next. Needs first, then their assigned role (if any), else camp priorities.
   function think(unit) {
     if (state.phase !== 'active') return
     const mealOpen = mealOpenFor(unit)
     if (state.stockpile.rations > 0 && (unit.hunger >= FOOD.SNACK_AT || (mealOpen && unit.hunger > FOOD.MEAL_FROM))) return startEat(unit, mealOpen ? 'meal' : 'hungry')
+    if (unit.role === 'rest' && unit.auto) {
+      const job = findRoleJob(unit)
+      if (job) return startJob(unit, job)
+    }
     if (unit.tiredness >= 75) return startRest(unit, 'auto', 'tired')
     // Auto-work off: eat and sleep, otherwise wait right here for the player.
     if (!unit.auto) return
+    if (unit.role && unit.role !== ROLE_NONE) {
+      const job = findRoleJob(unit)
+      if (job) return startJob(unit, job)
+      // Nothing left for this role right now: stand by the fire with the role idle reason visible.
+      if (!atCamp(unit) || Math.hypot(unit.x - state.base.fireX, unit.z - state.base.fireZ) > 2.4) {
+        const s = spotNearFire(unit, 1.6)
+        setTask(unit, { type: 'idle', phase: 'go', why: 'role', role: unit.role }, 'auto')
+        goTo(unit, s.x, s.z, state.base.room)
+      }
+      return
+    }
+    unit.idleReason = null
     // A long trip starts fed and rested.
     const fresh = unit.tiredness < 50 && (unit.hunger < 50 || state.stockpile.rations === 0)
     let best = null
@@ -768,10 +903,29 @@ export function createSimulation(world, { onEvent = () => {} } = {}) {
     const unit = getUnit(unitId)
     if (!unit) return false
     unit.auto = Boolean(on)
-    if (!unit.auto && unit.mode === 'auto' && unit.task && unit.task.why === 'work') {
+    if (!unit.auto && unit.mode === 'auto' && unit.task && (unit.task.why === 'work' || unit.task.why === 'role')) {
       if (unit.carryItem) unit.task.why = 'finish'
       else { setTask(unit, null, 'auto'); unit.path = [] }
     }
+    return true
+  }
+  // Assign a persistent role ('none' | 'resources' | 'food' | 'builder' | 'scout' | 'guard' | 'rest').
+  // Immediately switches away from non-carrying tasks so the role starts right away; direct orders
+  // given *after* this still override the role temporarily until done or cancelled.
+  function setRole(unitId, role) {
+    const unit = getUnit(unitId)
+    if (!unit || (role !== ROLE_NONE && !ROLES.includes(role))) return false
+    unit.role = role
+    unit.idleReason = null
+    if (role !== ROLE_NONE) unit.auto = true
+    if (unit.carryItem && unit.task?.type === 'haul') {
+      unit.mode = 'auto'
+      unit.task.why = 'finish'
+    } else if (state.phase === 'active') {
+      setTask(unit, null, 'auto')
+      unit.path = []
+    }
+    emit('command', { type: 'role', unitId, role })
     return true
   }
   // The same switch for the whole camp, and for everyone who joins later.
@@ -780,16 +934,16 @@ export function createSimulation(world, { onEvent = () => {} } = {}) {
     for (const u of state.squad) setAuto(u.id, on)
     return true
   }
-  // Why a person is doing what they do: order | finish | meal | hungry | tired | work | nothing |
+  // Why a person is doing what they do: order | finish | meal | hungry | tired | role | work | nothing |
   // off (Auto-work off, waiting) | threat | fear | setup | joining.
   function whyOf(u) {
     if (state.phase === 'founding') return 'setup'
     if (u.panic) return 'fear'
     const t = u.task
-    if (!t) return u.auto ? 'nothing' : 'off'
+    if (!t) return !u.auto ? 'off' : (u.role && u.role !== ROLE_NONE ? 'role' : 'nothing')
     if (u.mode === 'order') return 'order'
     if (t.type === 'move') return 'joining'
-    if (t.type === 'defend') return 'threat'
+    if (t.type === 'defend') return t.why === 'role' ? 'role' : 'threat'
     return t.why ?? 'work'
   }
 
@@ -904,10 +1058,11 @@ export function createSimulation(world, { onEvent = () => {} } = {}) {
       if (dark > 0) gainXp(unit, dt * 0.4)
       // Far away and in trouble: they call it in.
       const far = baseDistance(unit.room) > RADIO.RANGE
+      const onTrip = unit.mode === 'order' || task?.why === 'role'
       if (far && !unit.far && task && task.phase !== 'home' && task.phase !== 'to-base') {
         const t = task.type
-        const line = t === 'search' ? 'outSearch' : t === 'rescue' ? 'outRescue' : t === 'haul' && items[task.itemIndex]?.food ? 'outFood' : 'far'
-        if (unit.mode === 'order') radio(unit, line, { name: state.survivors[task.survivorIndex]?.name ?? '' })
+        const line = t === 'search' || t === 'explore' ? 'outSearch' : t === 'rescue' ? 'outRescue' : t === 'haul' && items[task.itemIndex]?.food ? 'outFood' : 'far'
+        if (onTrip) radio(unit, line, { name: state.survivors[task.survivorIndex]?.name ?? '' })
       }
       unit.far = far
       // An order never stops for food or sleep, so the player hears about it once per order.
@@ -915,21 +1070,22 @@ export function createSimulation(world, { onEvent = () => {} } = {}) {
         task.warned = true
         notify(unit.hunger >= FOOD.STARVING ? 'note.orderHungry' : 'note.orderTired', { who: unit.name }, { tone: 'warn', icon: unit.hunger >= FOOD.STARVING ? 'food' : 'rest' })
       }
-      if (far && unit.mode === 'order' && unit.hunger > 80 && !task.saidHungry) { task.saidHungry = true; radio(unit, 'hungry') }
-      if (far && unit.mode === 'order' && unit.tiredness > 85 && !task.saidTired) { task.saidTired = true; radio(unit, 'tired') }
+      if (far && onTrip && unit.hunger > 80 && !task.saidHungry) { task.saidHungry = true; radio(unit, 'hungry') }
+      if (far && onTrip && unit.tiredness > 85 && !task.saidTired) { task.saidTired = true; radio(unit, 'tired') }
       // Worn out on camp work: drop it and sleep (a carried item is finished first).
       if (unit.mode === 'auto' && unit.tiredness >= 95 && task && !unit.carryItem && !['rest', 'eat', 'defend'].includes(task.type)) { startRest(unit); return }
     }
 
-    // A creature at camp: the brave fight, the rest keep clear.
+    // A creature at camp: guards intercept widely and always stand ground; others fight if brave.
     if (active && state.creatures.length && atCamp(unit) && unit.mode === 'auto' && !unit.carryItem) {
-      const threat = state.creatures.find(c => Math.hypot(c.x - state.base.fireX, c.z - state.base.fireZ) < 7)
+      const isGuard = unit.role === 'guard' && unit.auto
+      const threat = state.creatures.find(c => Math.hypot(c.x - state.base.fireX, c.z - state.base.fireZ) < (isGuard ? GUARD.INTERCEPT_RANGE : 7))
       if (threat) {
         gainXp(unit, dt * 0.6)
-        const brave = unit.skills.nerve >= 1 || state.morale >= 45
+        const brave = isGuard || unit.skills.nerve >= 1 || state.morale >= 45
         const d = Math.hypot(threat.x - unit.x, threat.z - unit.z)
-        if (brave && unit.tiredness < 90) {
-          if (task?.type !== 'defend') setTask(unit, { type: 'defend', creatureId: threat.id, auto: true }, 'auto')
+        if (brave && unit.tiredness < (isGuard ? 95 : 90)) {
+          if (task?.type !== 'defend') setTask(unit, { type: 'defend', creatureId: threat.id, auto: true, why: isGuard ? 'role' : 'threat', role: isGuard ? 'guard' : undefined }, 'auto')
         } else if (d < 4 && !unit.panic) {
           setTask(unit, null, 'auto')
           unit.panic = true
@@ -989,6 +1145,17 @@ export function createSimulation(world, { onEvent = () => {} } = {}) {
         if (task.phase === 'go') { if (walk()) task.phase = 'stay'; return }
         unit.animation = ANIMATIONS.IDLE
         return
+      case 'guard': {
+        if (task.phase === 'go') {
+          if (walk()) { task.phase = 'watch'; task.watchTime = 0 }
+          return
+        }
+        unit.animation = ANIMATIONS.IDLE
+        unit.facing = task.faceAngle ?? unit.facing
+        task.watchTime = (task.watchTime ?? 0) + dt
+        if (task.watchTime >= GUARD.WATCH_SECONDS) endTask(unit)
+        return
+      }
       case 'eat': {
         if (task.phase === 'go') { if (walk()) { task.phase = 'eating'; unit.workDuration = 0 } return }
         unit.animation = 'sit'
@@ -1013,7 +1180,9 @@ export function createSimulation(world, { onEvent = () => {} } = {}) {
       case 'rest': {
         if (task.phase === 'go') { if (walk()) task.phase = 'sleep'; return }
         unit.animation = 'rest'
-        if (unit.tiredness <= 8 || (unit.mode !== 'order' && unit.hunger >= FOOD.SNACK_AT + 10 && state.stockpile.rations > 0)) endTask(unit)
+        const keepResting = unit.role === 'rest' && task.why === 'role'
+        const hungryForMeal = unit.mode !== 'order' && state.stockpile.rations > 0 && (unit.hunger >= FOOD.SNACK_AT + 10 || (mealOpenFor(unit) && unit.hunger > FOOD.MEAL_FROM && keepResting))
+        if (hungryForMeal || (!keepResting && unit.tiredness <= 8)) endTask(unit)
         return
       }
       case 'haul': {
@@ -1033,7 +1202,7 @@ export function createSimulation(world, { onEvent = () => {} } = {}) {
           emit('pickup', { unitId: unit.id, itemIndex: it.index, kind: it.kind })
           if (baseDistance(it.room) > RADIO.RANGE) {
             if (it.food) radio(unit, 'foundFood', { n: it.yields.rations }, { key: 'note.foodFound', params: { who: unit.name, n: it.yields.rations }, tone: 'good', icon: 'food' })
-            else if (unit.mode === 'order') radio(unit, 'gotItem', { item: it.kind })
+            else if (unit.mode === 'order' || task.why === 'role') radio(unit, 'gotItem', { item: it.kind })
           }
         } else if (walk()) {
           const c = unit.carryItem
@@ -1239,7 +1408,7 @@ export function createSimulation(world, { onEvent = () => {} } = {}) {
         emit('meal', {})
         // People busy in camp stop for food; those away eat when back.
         for (const u of state.squad) {
-          if (u.mode === 'auto' && u.auto && u.task?.why === 'work' && atCamp(u) && !u.carryItem && u.hunger > FOOD.MEAL_FROM && state.stockpile.rations > 0 && u.task?.type !== 'defend' && u.task?.type !== 'eat') startEat(u)
+          if (u.mode === 'auto' && u.auto && (u.task?.why === 'work' || u.task?.why === 'role') && atCamp(u) && !u.carryItem && u.hunger > FOOD.MEAL_FROM && state.stockpile.rations > 0 && u.task?.type !== 'defend' && u.task?.type !== 'eat') startEat(u, 'meal')
         }
       }
     }
@@ -1436,6 +1605,7 @@ export function createSimulation(world, { onEvent = () => {} } = {}) {
     state.exploredRooms = new Set(copy.exploredRooms)
     // Buildings that no longer exist (grow bed, stove from older saves) are dropped.
     state.structures = state.structures.filter(st => buildingDef(st.kind))
+    for (const u of state.squad) u.role ??= ROLE_NONE
     baseDist = null
     rebuildSolids()
     world.rooms.forEach(r => nav.invalidateRoom(r.id))
@@ -1445,7 +1615,7 @@ export function createSimulation(world, { onEvent = () => {} } = {}) {
   return {
     state, nav, step, serialize, restore, selectBase, setSpeed, togglePause, canAfford,
     canPlace, placeBuilding, removeBuilding, moveBuilding, commandBuild,
-    commandMove, commandScavenge, commandFoodTrip, commandSearch, commandRescue, commandRest, commandDefend, commandAuto, commandCancel, commandHold, commandCook, setAuto, setAutoAll, whyOf,
+    commandMove, commandScavenge, commandFoodTrip, commandSearch, commandRescue, commandRest, commandDefend, commandAuto, commandCancel, commandHold, commandCook, setAuto, setAutoAll, setRole, whyOf,
     setPriority, setPreset, setRange, spendSkill,
     spawnCreature, campSummary, activityKind, daysOfFood, foodCap, baseDistance, isLit, kitchenStatus, kitchenRate,
     footprint, buildings: BUILDINGS

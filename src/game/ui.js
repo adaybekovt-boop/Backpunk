@@ -4,7 +4,7 @@
 //   one inspector on the right for whatever is selected (a person or a building),
 //   sheets that open on demand (build palette, camp, help) and a context menu on right-click.
 // Over every person floats a small status label. Every word comes from i18n.js, every picture from icons.js.
-import { BUILDINGS, BUILD_CATEGORIES, buildingDef, WORK_TYPES, PRIORITY_PRESETS, WORK_RANGES, SKILLS, SKILL_MAX, SKILL_EFFECT, XP_PER_LEVEL } from './config.js'
+import { BUILDINGS, BUILD_CATEGORIES, buildingDef, WORK_TYPES, PRIORITY_PRESETS, WORK_RANGES, ROLES, ROLE_NONE, SKILLS, SKILL_MAX, SKILL_EFFECT, XP_PER_LEVEL } from './config.js'
 import { formatClock } from './sim.js'
 import { icon, RESOURCE_ICON, traitIcon } from './icons.js'
 import { t, tName, traitText, getLang, setLang, onLang, LANGS } from './i18n.js'
@@ -93,9 +93,11 @@ const STYLES = `
   .badge.auto { color: var(--green); background: rgba(143,214,160,.13); }
   .badge.order { color: var(--blue); background: rgba(134,200,255,.16); }
   .badge.manual { color: var(--dim); background: rgba(255,255,255,.08); }
+  .badge.role { color: var(--rc, #7fd4e6); background: color-mix(in srgb, var(--rc, #7fd4e6) 16%, transparent); display: inline-flex; align-items: center; gap: 3px; }
+  .badge.role .ic { color: inherit; }
 
   /* Inspector */
-  #inspector { position: absolute; right: 12px; bottom: 12px; width: 316px; max-height: calc(100vh - 300px); overflow-y: auto; padding: 14px; display: none; flex-direction: column; gap: 12px; scrollbar-width: thin; }
+  #inspector { position: absolute; right: 12px; bottom: 12px; width: 316px; max-height: calc(100vh - 76px); overflow-y: auto; padding: 14px; display: none; flex-direction: column; gap: 11px; scrollbar-width: thin; }
   #inspector.open { display: flex; }
   .ih { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; }
   .av.lg { width: 40px; height: 40px; font-size: 18px; }
@@ -109,9 +111,23 @@ const STYLES = `
   .status .s1 .ic { color: var(--amber); }
   .tone-order { border-left-color: var(--blue); } .tone-order .s2 { color: var(--blue); }
   .tone-auto { border-left-color: var(--green); } .tone-auto .s2 { color: var(--green); }
+  .tone-role { border-left-color: #70d8c0; } .tone-role .s2 { color: #70d8c0; }
   .tone-need { border-left-color: var(--amber); } .tone-need .s2 { color: var(--amber); }
   .tone-danger { border-left-color: var(--red); } .tone-danger .s2 { color: var(--red); }
   .tone-off .s2 { color: var(--dim); }
+  .rolebox { display: flex; flex-direction: column; gap: 5px; }
+  .rolerow { pointer-events: auto; display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; padding: 7px 10px; border-radius: 8px; cursor: pointer;
+    background: rgba(255,255,255,.06); border: 1px solid var(--hair2); text-align: left; }
+  .rolerow:hover { background: rgba(255,255,255,.11); }
+  .rolerow .rl { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--rc, var(--text)); }
+  .rolerow .rl .ic { color: var(--rc, var(--amber)); }
+  .rolerow .rc { font-size: 11.5px; color: var(--dim); display: inline-flex; align-items: center; gap: 4px; }
+  .rolepick { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 6px; border-radius: 9px; background: rgba(14,13,10,.78); border: 1px solid var(--hair2); }
+  .rchoice { pointer-events: auto; display: flex; align-items: center; gap: 7px; padding: 6px 8px; border-radius: 7px; border: 1px solid transparent; background: rgba(255,255,255,.05); cursor: pointer; text-align: left; font-size: 12px; font-weight: 500; }
+  .rchoice .ic { color: var(--rc, var(--dim)); flex: none; }
+  .rchoice:hover { background: rgba(255,255,255,.12); }
+  .rchoice.on { background: color-mix(in srgb, var(--rc, #70d8c0) 18%, transparent); border-color: color-mix(in srgb, var(--rc, #70d8c0) 58%, transparent); color: var(--text); }
+  .rchoice.wide { grid-column: 1 / -1; }
   .brow { display: flex; gap: 6px; flex-wrap: wrap; }
   .brow .btn { flex: 1; }
   .swrow { pointer-events: auto; display: flex; align-items: center; justify-content: space-between; gap: 10px; cursor: pointer; padding: 2px 0; }
@@ -150,8 +166,22 @@ const STYLES = `
   .ks { display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 500; }
   .ks.cooking { color: var(--green); } .ks.noCook { color: var(--amber); } .ks.coming { color: var(--blue); } .ks.full { color: var(--dim); }
 
-  /* Centre column: subtitle, palette, action bar */
+  /* Centre column: subtitle, palette, action bar, command panel */
   #center { position: absolute; left: 264px; right: 340px; bottom: 12px; display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; }
+  #cmdbar { display: none; align-items: center; gap: 5px; padding: 6px; max-width: 100%; width: min(670px, 100%); }
+  #cmdbar.open { display: flex; }
+  .cmdhead { display: flex; flex-direction: column; justify-content: center; padding: 0 8px 0 6px; border-right: 1px solid var(--hair); min-width: 72px; max-width: 96px; flex: none; }
+  .cmdhead .cn { font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cmdhead .cl { font-size: 10px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cmdbtns { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)) auto; gap: 4px; flex: 1; min-width: 0; }
+  .cmdbtn { pointer-events: auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; height: 46px; padding: 4px 5px;
+    border-radius: 8px; background: rgba(255,255,255,.05); border: 1px solid var(--hair); cursor: pointer; min-width: 0; font-size: 11px; font-weight: 500; transition: background .12s, border-color .12s; }
+  .cmdbtn .ic { color: var(--rc, var(--amber)); }
+  .cmdbtn span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cmdbtn:hover { background: rgba(255,255,255,.12); border-color: color-mix(in srgb, var(--rc, var(--amber)) 50%, transparent); }
+  .cmdbtn.on { background: color-mix(in srgb, var(--rc, var(--green)) 20%, transparent); border-color: color-mix(in srgb, var(--rc, var(--green)) 75%, transparent); color: #fff; box-shadow: inset 0 1px 0 rgba(255,255,255,.12); }
+  .cmdbtn.auto { padding: 4px 8px; }
+  .cmdbtn.off { opacity: .4; cursor: default; } .cmdbtn.off:hover { background: rgba(255,255,255,.05); border-color: var(--hair); }
   #palette { display: none; width: min(780px, 100%); padding: 0; overflow: hidden; }
   #palette.open { display: grid; grid-template-columns: 150px 1fr; }
   .pcats { display: flex; flex-direction: column; gap: 2px; padding: 10px 8px; background: rgba(0,0,0,.18); border-right: 1px solid var(--hair); }
@@ -185,6 +215,14 @@ const STYLES = `
   /* Sheets: camp and help */
   #campSheet { position: absolute; top: 60px; right: 12px; width: 372px; max-height: calc(100vh - 72px); overflow-y: auto; padding: 14px; display: none; flex-direction: column; gap: 14px; z-index: 3; }
   #campSheet.open { display: flex; }
+  .rolesgrid { display: grid; gap: 5px; }
+  .rgrow { display: grid; grid-template-columns: 18px 98px 1fr; gap: 7px; align-items: center; font-size: 12px; padding: 4px 6px; border-radius: 7px; background: rgba(255,255,255,.04); }
+  .rgrow .ic { color: var(--rc, var(--dim)); }
+  .rgrow .rgn { font-weight: 600; color: var(--rc, var(--dim)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .rgrow .rgp { display: flex; flex-wrap: wrap; gap: 4px; }
+  .rgchip { pointer-events: auto; padding: 1px 7px; border-radius: 5px; border: 1px solid var(--hair); background: rgba(255,255,255,.08); font-size: 11.5px; cursor: pointer; }
+  .rgchip:hover { border-color: var(--amber); background: rgba(233,192,90,.16); }
+  .rgempty { color: var(--faint); font-size: 11.5px; }
   .shead { display: flex; align-items: center; justify-content: space-between; font-size: 15px; font-weight: 600; }
   .prow2 { display: grid; grid-template-columns: 18px 1fr auto; gap: 8px; align-items: center; font-size: 12.5px; pointer-events: auto; }
   .prow2 .ic { color: var(--amber); } .prow2.off .ic, .prow2.off > span { color: var(--faint); }
@@ -218,12 +256,14 @@ const STYLES = `
 
   /* World labels */
   #labels, #bchips { position: absolute; inset: 0; pointer-events: none; }
-  .ulab { position: absolute; transform: translate(-50%, -100%); display: none; align-items: center; gap: 5px; height: 20px; padding: 0 7px 0 5px; border-radius: 10px; max-width: 230px;
-    background: rgba(16,15,12,.8); border: 1px solid var(--hair2); font-size: 11.5px; font-weight: 500; color: var(--text); white-space: nowrap; }
+  .ulab { position: absolute; transform: translate(-50%, -100%); display: none; align-items: center; gap: 5px; height: 20px; padding: 0 7px 0 5px; border-radius: 10px; max-width: 245px;
+    background: rgba(16,15,12,.82); border: 1px solid var(--hair2); font-size: 11.5px; font-weight: 500; color: var(--text); white-space: nowrap; }
   .ulab span { overflow: hidden; text-overflow: ellipsis; }
+  .ulab .ric { color: var(--rc, var(--amber)); flex: none; }
   .ulab i { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--faint); }
-  .ulab.order i { background: var(--blue); } .ulab.auto i { background: var(--green); } .ulab.need i { background: var(--amber); } .ulab.danger i { background: var(--red); }
+  .ulab.order i { background: var(--blue); } .ulab.auto i { background: var(--green); } .ulab.role i { background: var(--rc, #70d8c0); } .ulab.need i { background: var(--amber); } .ulab.danger i { background: var(--red); }
   .ulab.order { border-color: rgba(134,200,255,.45); }
+  .ulab.role { border-color: color-mix(in srgb, var(--rc, #70d8c0) 55%, transparent); }
   .ulab.sel { border-color: var(--amber); background: rgba(40,33,16,.9); }
   .ulab b { font-weight: 600; color: var(--amber); }
   .bchip { position: absolute; transform: translate(-50%, -100%); padding: 1px 8px 1px 6px; border-radius: 9px; display: flex; align-items: center; gap: 5px;
@@ -307,12 +347,15 @@ const ORDERS = [
   { id: 'defend', icon: 'defend' }
 ]
 const WORK_ICON = { food: 'food', build: 'build', salvage: 'dismantle', haul: 'carry', explore: 'map' }
+const ROLE_ICON = { none: 'people', resources: 'crate', food: 'food', builder: 'build', scout: 'search', guard: 'defend', rest: 'rest' }
+const ROLE_COLOR = { none: '#a59c86', resources: '#e9c05a', food: '#8fd6a0', builder: '#f0a04e', scout: '#7fd4e6', guard: '#ef7a62', rest: '#b8a4e8' }
 const SKILL_ICON = { work: 'traitWork', carry: 'carry', dark: 'eye', nerve: 'traitMorale' }
 const CAT_ICON = { defense: 'wall', rest: 'house', work: 'bench', food: 'kitchen', light: 'radio' }
 const ACT_ICON = { idle: 'idle', hide: 'warn', setup: 'campfire', haul: 'carry', food: 'food', salvage: 'dismantle', build: 'build', explore: 'map', cook: 'kitchen',
-  search: 'search', rescue: 'rescue', rest: 'rest', eat: 'rations', defend: 'defend', move: 'move', hold: 'pin', demolish: 'dismantle' }
-const WHY_TONE = { order: 'order', finish: 'order', meal: 'need', hungry: 'need', tired: 'need', work: 'auto', nothing: 'auto', off: 'off',
+  search: 'search', rescue: 'rescue', rest: 'rest', eat: 'rations', defend: 'defend', guard: 'defend', move: 'move', hold: 'pin', demolish: 'dismantle' }
+const WHY_TONE = { order: 'order', finish: 'order', meal: 'need', hungry: 'need', tired: 'need', role: 'role', work: 'auto', nothing: 'auto', off: 'off',
   threat: 'danger', fear: 'danger', setup: 'auto', joining: 'auto' }
+const roleOf = u => u.role && u.role !== ROLE_NONE ? u.role : ROLE_NONE
 export const buildingIcon = kind => kind
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
@@ -351,6 +394,7 @@ export function describeActivity(u, sim, world) {
     case 'build': return out('act.d.build', { kind: s.structures.find(st => st.id === tk.structureId)?.kind ?? 'wall' })
     case 'demolish': return out('act.d.demolish', { kind: s.structures.find(st => st.id === tk.structureId)?.kind ?? 'wall' })
     case 'hold': return out(tk.phase === 'go' ? 'act.d.holdGo' : 'act.d.hold')
+    case 'guard': return out(tk.phase === 'go' ? 'act.d.guardGo' : 'act.d.guard', {}, 'defend')
     case 'explore': return out('act.d.explore', { area: world.areas[world.rooms[tk.room]?.area]?.kind ?? 'common' })
     case 'search': return out('act.d.search')
     case 'rescue': return out(tk.phase === 'home' ? 'act.d.rescueBack' : 'act.d.rescue', { name: s.survivors[tk.survivorIndex]?.name ?? '' })
@@ -360,19 +404,23 @@ export function describeActivity(u, sim, world) {
     case 'move': return out('act.d.move')
     case 'idle': if (u.path?.length) return out('act.d.toFire', {}, 'campfire'); break
   }
-  return out(u.panic ? 'act.d.hide' : 'act.d.idle')
+  if (u.panic) return out('act.d.hide')
+  if (u.idleReason && roleOf(u) !== ROLE_NONE) return out('act.d.roleIdle.' + u.idleReason, {}, ROLE_ICON[roleOf(u)])
+  return out('act.d.idle')
 }
-// Why they are doing it: your order, Auto-work, or a need. {tone, text}
+// Why they are doing it: your order, a role, Auto-work, or a need. {tone, text}
 export function describeWhy(u, sim) {
   const why = sim.whyOf(u)
   let text = t('why.' + why)
-  if (why === 'work') {
+  if (why === 'role') {
+    text = t('why.role', { role: t('role.' + roleOf(u)) })
+  } else if (why === 'work') {
     const wt = u.task?.workType
     text = t('why.work', { work: wt ? t('work.' + wt) : t('act.' + sim.activityKind(u)) })
   }
   return { why, tone: WHY_TONE[why] ?? 'off', text }
 }
-const badgeOf = u => u.mode === 'order' ? 'order' : u.auto ? 'auto' : 'manual'
+const badgeOf = u => u.mode === 'order' ? 'order' : !u.auto ? 'manual' : roleOf(u) !== ROLE_NONE ? 'role' : 'auto'
 const level4 = (v, a, b, c) => v > c ? 3 : v > b ? 2 : v > a ? 1 : 0
 const hungerColor = h => h > 70 ? '#ef7a62' : h > 45 ? '#e3b25a' : '#8fd6a0'
 const tiredColor = v => v > 75 ? '#ef7a62' : v > 45 ? '#e3b25a' : '#86c8ff'
@@ -442,6 +490,7 @@ export function createUI(sim, handlers, { settings = { ...DEFAULT_SETTINGS }, so
       <div id="subtitle" data-el="subtitle"></div>
       <div id="palette" class="glass" data-el="palette"></div>
       <div id="abar" class="glass" data-el="abar"></div>
+      <div id="cmdbar" class="glass" data-el="cmdbar"></div>
     </div>
     <div id="campSheet" class="glass" data-el="camp"></div>
     <div id="helpSheet" data-el="help"></div>
@@ -466,7 +515,7 @@ export function createUI(sim, handlers, { settings = { ...DEFAULT_SETTINGS }, so
       peopleNum: q('people-num'), food: q('food'), foodNum: q('food-num'), foodDays: q('food-days'),
       autoAll: q('autoall'), autoAllSw: q('autoall-sw'), autoAllN: q('autoall-n'), buildBtn: q('buildbtn'), campBtn: q('campbtn'), helpBtn: q('helpbtn'), mute: q('mute'),
       labels: q('labels'), bchips: q('bchips'), objective: q('objective'), toasts: q('toasts'), fps: q('fps'),
-      sidebar: q('sidebar'), inspector: q('inspector'), subtitle: q('subtitle'), palette: q('palette'), abar: q('abar'),
+      sidebar: q('sidebar'), inspector: q('inspector'), subtitle: q('subtitle'), palette: q('palette'), abar: q('abar'), cmdbar: q('cmdbar'),
       camp: q('camp'), help: q('help'), ctx: q('ctx'),
       tip: root.querySelector('#tip'), wtip: root.querySelector('#wtip'),
       menu: root.querySelector('#menu'), menuList: q('menu-list'), menuSub: q('menu-sub'), menuFoot: q('menu-foot'), settings: q('settings'),
@@ -478,11 +527,13 @@ export function createUI(sim, handlers, { settings = { ...DEFAULT_SETTINGS }, so
     for (const k of Object.keys(lastRes)) delete lastRes[k]
     toastList.length = 0
     ctx = null
+    rolePickerFor = null
   }
   let loadedOnce = false
   const lastRes = {}
   const toastList = []
   let ctx = null // the open context menu: {items}
+  let rolePickerFor = null // unit id whose 2-click role picker is open in the inspector
   buildDom()
 
   // ---- Tooltips for interface elements -------------------------------------------------------
@@ -522,6 +573,22 @@ export function createUI(sim, handlers, { settings = { ...DEFAULT_SETTINGS }, so
     }
     if (b.classList.contains('off')) { sound?.ui('deny'); return }
     if (d.speed !== undefined) { const v = Number(d.speed); sound?.ui(v === 0 ? 'pause' : 'speed'); sim.setSpeed(v); return }
+    if (d.rolePick !== undefined) {
+      sound?.ui('click')
+      rolePickerFor = rolePickerFor === d.rolePick ? null : d.rolePick
+      return
+    }
+    if (d.setRole !== undefined) {
+      rolePickerFor = null
+      sound?.ui(handlers.onSetRole?.(d.forUnit, d.setRole) === false ? 'deny' : 'confirm')
+      return
+    }
+    if (d.roleCmd !== undefined) {
+      rolePickerFor = null
+      sound?.ui(handlers.onRoleCommand?.(d.roleCmd) === false ? 'deny' : 'confirm')
+      return
+    }
+    if (d.jumpUnit) { sound?.ui('select'); handlers.onSelectUnit(d.jumpUnit, true); return }
     if (d.act) { sound?.ui('click'); handlers.onAction(d.act, d); return }
     if (d.order) { handlers.onOrder(d.order); return }
     if (d.skill) { sound?.ui('confirm'); handlers.onSkill(d.skill); return }
@@ -531,7 +598,7 @@ export function createUI(sim, handlers, { settings = { ...DEFAULT_SETTINGS }, so
     if (d.cat) { sound?.ui('click'); handlers.onAction('category', d); return }
     if (d.place) { sound?.ui('confirm'); handlers.onPlace(d.place); return }
     if (d.bop) { sound?.ui('confirm'); handlers.onBuilding(d.bop, Number(d.id)); return }
-    if (d.unitId) { sound?.ui('select'); handlers.onSelectUnit(d.unitId, false); return }
+    if (d.unitId) { rolePickerFor = null; sound?.ui('select'); handlers.onSelectUnit(d.unitId, false); return }
     if (d.menu) { sound?.ui(d.menu === 'settings' || d.menu === 'back' ? 'open' : 'start'); onMenu(d.menu); return }
     if (d.opt) { sound?.ui('click'); setSetting(d.opt, JSON.parse(d.val)); return }
     if (d.lang) { sound?.ui('click'); setLang(d.lang); return }
@@ -699,37 +766,55 @@ export function createUI(sim, handlers, { settings = { ...DEFAULT_SETTINGS }, so
   // ---- Sidebar ------------------------------------------------------------------------------
   function renderSidebar(s, selId) {
     const rows = s.squad.map(u => {
-      const act = describeActivity(u, sim, world), why = describeWhy(u, sim)
-      return { u, act, why, key: [u.id, u.id === selId, act.text, why.text, badgeOf(u), u.hunger > 70, u.tiredness > 75, u.far, u.points].join(':') }
+      const act = describeActivity(u, sim, world), why = describeWhy(u, sim), r = roleOf(u)
+      return { u, act, why, r, key: [u.id, u.id === selId, act.text, why.text, badgeOf(u), r, u.hunger > 70, u.tiredness > 75, u.far, u.points].join(':') }
     })
     if (!changed('side', getLang() + rows.map(r => r.key).join('|'))) return
-    els.sidebar.innerHTML = `<div class="sec"><span>${t('side.squad')}</span><span>${s.squad.length}</span></div>` + rows.map(({ u, act, why }) => {
+    els.sidebar.innerHTML = `<div class="sec"><span>${t('side.squad')}</span><span>${s.squad.length}</span></div>` + rows.map(({ u, act, why, r }) => {
       const b = badgeOf(u)
+      const rc = ROLE_COLOR[r]
+      const badgeHtml = r !== ROLE_NONE && b !== 'order' && b !== 'manual'
+        ? `<span class="badge role" style="--rc:${rc}">${icon(ROLE_ICON[r], 10)}${t('role.short.' + r)}</span>`
+        : `<span class="badge ${b}">${t('badge.' + b)}</span>`
+      const roleSub = r !== ROLE_NONE && (b === 'order' || b === 'manual') ? ` · ${t('role.short.' + r)}` : ''
       const flags = (u.hunger > 70 ? icon('hunger', 13) : '') + (u.tiredness > 75 ? icon('tired', 13) : '') + (u.far ? `<span class="far">${icon('signal', 13)}</span>` : '') + (u.points ? `<span class="pt">${icon('plus', 13)}</span>` : '')
-      return `<button class="prow ${u.id === selId ? 'sel' : ''}" data-unit-id="${u.id}" ${tipAttr(tName(u.name), `${act.text}. ${why.text}.`)}>
+      return `<button class="prow ${u.id === selId ? 'sel' : ''}" data-unit-id="${u.id}" ${tipAttr(tName(u.name), `${act.text}. ${why.text}.${r !== ROLE_NONE ? ' ' + t('role.title') + ': ' + t('role.' + r) + '.' : ''}`)}>
         <span class="av" style="background:${u.suitColor ?? '#e6be32'}">${esc(tName(u.name)[0])}</span>
-        <span class="pn"><span>${esc(tName(u.name))}</span><span class="badge ${b}">${t('badge.' + b)}</span></span>
+        <span class="pn"><span>${esc(tName(u.name))}</span>${badgeHtml}</span>
         <span class="fl">${flags}</span>
-        <span class="ps">${icon(act.icon, 13)}<span>${esc(act.text)}</span></span></button>`
+        <span class="ps">${icon(act.icon, 13)}<span>${esc(act.text + roleSub)}</span></span></button>`
     }).join('')
   }
 
   // ---- Inspector: person --------------------------------------------------------------------
   function renderPerson(unit, s) {
-    const act = describeActivity(unit, sim, world), why = describeWhy(unit, sim)
+    const act = describeActivity(unit, sim, world), why = describeWhy(unit, sim), role = roleOf(unit)
+    const pickerOpen = rolePickerFor === unit.id
     const h = Math.round(unit.hunger), tr = Math.round(unit.tiredness)
     const need = XP_PER_LEVEL(unit.level)
     const ords = ORDERS.map(o => ({ o, st: orderState(o.id, unit, s) }))
-    const pSig = ['p', getLang(), unit.id, Math.round(h / 4), Math.round(tr / 4), act.text, why.text, unit.mode, unit.auto, unit.level, unit.points, Math.round(unit.xp / need * 20),
+    const pSig = ['p', getLang(), unit.id, role, pickerOpen, Math.round(h / 4), Math.round(tr / 4), act.text, why.text, unit.mode, unit.auto, unit.level, unit.points, Math.round(unit.xp / need * 20),
       JSON.stringify(unit.skills), unit.far, ords.map(x => x.st.why + x.st.on).join(',')].join('|')
     if (!changed('insp', pSig)) return
     const ordered = unit.mode === 'order'
     const name = tName(unit.name)
+    const rc = ROLE_COLOR[role]
+    const pickerHtml = pickerOpen ? `<div class="rolepick">${ROLES.map(r =>
+      `<button class="rchoice ${role === r ? 'on' : ''}" style="--rc:${ROLE_COLOR[r]}" data-set-role="${r}" data-for-unit="${unit.id}" ${tipAttr(t('role.' + r), t('role.tip.' + r))}>${icon(ROLE_ICON[r], 15)}<span>${t('role.' + r)}</span></button>`
+    ).join('')}<button class="rchoice wide ${role === ROLE_NONE ? 'on' : ''}" style="--rc:${ROLE_COLOR.none}" data-set-role="${ROLE_NONE}" data-for-unit="${unit.id}" ${tipAttr(t('role.none'), t('role.tip.none'))}>${icon(ROLE_ICON.none, 15)}<span>${t('camp.roles.auto')}</span></button></div>` : ''
     els.inspector.innerHTML = `
       <div class="ih"><span class="av lg" style="background:${unit.suitColor ?? '#e6be32'}">${esc(name[0])}</span>
         <div><div class="iname">${esc(name)}</div><div class="isub"><span class="trait" ${tipAttr(t('trait.' + unit.trait), traitText(unit))}>${esc(t('trait.' + unit.trait))}</span>·<span ${tipAttr(t('card.level', { n: unit.level }), t('card.xp.tip'))}>${t('card.level', { n: unit.level })}</span></div></div>
         <button class="ib" data-act="locate-unit" ${tipAttr(t('card.find'), t('card.find.tip', { who: unit.name }))}>${icon('locate', 18)}</button></div>
       <div class="status tone-${why.tone}"><div class="s1">${icon(act.icon, 18)}<span>${esc(act.text)}</span></div><div class="s2">${esc(why.text)}${unit.far ? ' · ' + t('act.far') : ''}</div></div>
+      <div class="rolebox">
+        <div class="sec"><span>${t('role.title')}</span></div>
+        <button class="rolerow" style="--rc:${rc}" data-role-pick="${unit.id}" ${tipAttr(t('role.title'), t('role.pick.tip', { who: unit.name }))}>
+          <span class="rl">${icon(ROLE_ICON[role], 17)}<span>${t('role.' + role)}</span></span>
+          <span class="rc">${pickerOpen ? icon('close', 13) : t('role.change') + ' ▾'}</span>
+        </button>
+        ${pickerHtml}
+      </div>
       <div class="brow">
         <button class="btn ${unit.task?.type === 'hold' ? 'on' : ''}" data-act="stay" ${tipAttr(t('insp.stay'), t('insp.stay.tip', { who: unit.name }), 'H')}>${icon('pin', 15)}${t('insp.stay')}</button>
         <button class="btn ${ordered ? '' : 'off'}" data-act="cancel" ${ordered ? '' : `data-why="${esc(t('insp.cancel.none'))}"`} ${tipAttr(t('insp.cancel'), t('insp.cancel.tip', { who: unit.name }), 'X')}>${icon('close', 15)}${t('insp.cancel')}</button>
@@ -744,7 +829,7 @@ export function createUI(sim, handlers, { settings = { ...DEFAULT_SETTINGS }, so
         const tipN = Math.round(SKILL_EFFECT[k] * 100 * Math.max(1, v))
         return `<div class="skill ${v ? 'has' : ''}" ${tipAttr(t('skill.' + k), t('skill.' + k + '.tip', { n: tipN }))}>${icon(SKILL_ICON[k], 15)}<span>${t('skill.' + k)}</span><span class="pips">${[1, 2, 3].map(i => `<i class="${v >= i ? 'on' : ''}"></i>`).join('')}</span>${unit.points > 0 && v < SKILL_MAX ? `<button class="add" data-skill="${k}" ${tipAttr(t('skill.add', { skill: k }), t('skill.' + k + '.tip', { n: Math.round(SKILL_EFFECT[k] * 100 * (v + 1)) }))}>${icon('plus', 13)}</button>` : '<span></span>'}</div>`
       }).join('')}</div></div>
-      <div><div class="sec">${t('insp.send')}</div><div class="orders">${ords.map(({ o, st }) =>
+      <div><div class="sec">${t('insp.orders')}</div><div class="orders">${ords.map(({ o, st }) =>
         `<button class="ord ${o.id === 'defend' ? 'danger' : ''} ${st.on ? 'on' : ''} ${st.why ? 'off' : ''}" data-order="${o.id}" ${st.why ? `data-why="${esc(st.why)}"` : ''} ${tipAttr(t('order.' + o.id), t('order.' + o.id + '.tip'))}>${icon(o.icon, 18)}<span>${t('order.' + o.id)}</span></button>`).join('')}</div>
         <div class="hint" style="margin-top:6px">${t('insp.click')}</div></div>`
     if (tipTarget && !root.contains(tipTarget)) hideTip()
@@ -813,12 +898,21 @@ export function createUI(sim, handlers, { settings = { ...DEFAULT_SETTINGS }, so
     const autoOn = s.squad.filter(u => u.auto).length
     const foodBoost = s.stockpile.rations < 2 * s.squad.length
     const log = s.log.slice(0, 8)
-    const cSig = [getLang(), JSON.stringify(summary), nothing, autoOn, s.squad.length, JSON.stringify(s.priorities), foodBoost, s.range, log.map(l => l.id).join(','), s.stockpile.items.length].join('|')
+    const rolesSig = s.squad.map(u => u.id + ':' + roleOf(u)).join(',')
+    const cSig = [getLang(), rolesSig, JSON.stringify(summary), nothing, autoOn, s.squad.length, JSON.stringify(s.priorities), foodBoost, s.range, log.map(l => l.id).join(','), s.stockpile.items.length].join('|')
     if (!changed('camp', cSig)) return
     const preset = Object.entries(PRIORITY_PRESETS).find(([, p]) => WORK_TYPES.every(w => p[w] === s.priorities[w]))?.[0]
-    const order = ['build', 'demolish', 'salvage', 'haul', 'cook', 'food', 'explore', 'search', 'rescue', 'defend', 'eat', 'rest', 'hold', 'move', 'hide', 'idle', 'setup']
+    const order = ['build', 'demolish', 'salvage', 'haul', 'cook', 'food', 'explore', 'search', 'rescue', 'guard', 'defend', 'eat', 'rest', 'hold', 'move', 'hide', 'idle', 'setup']
+    const roleRows = [...ROLES, ROLE_NONE].map(r => {
+      const members = s.squad.filter(u => roleOf(u) === r)
+      const chips = members.length
+        ? members.map(u => `<button class="rgchip" data-jump-unit="${u.id}">${esc(tName(u.name))}</button>`).join('')
+        : `<span class="rgempty">${t('camp.roles.none')}</span>`
+      return `<div class="rgrow" style="--rc:${ROLE_COLOR[r]}">${icon(ROLE_ICON[r], 15)}<span class="rgn">${t(r === ROLE_NONE ? 'camp.roles.auto' : 'role.' + r)}</span><div class="rgp">${chips}</div></div>`
+    }).join('')
     els.camp.innerHTML = `
       <div class="shead"><span>${t('camp.title')}</span><button class="ib" data-act="camp" style="width:26px;height:26px">${icon('close', 15)}</button></div>
+      <div><div class="sec">${t('camp.roles')}</div><div class="rolesgrid">${roleRows}</div></div>
       <div><div class="swrow" data-act="auto-all"><span><b>${t('sheet.autoAll')}</b><small>${t('auto.count', { n: autoOn, m: s.squad.length })}</small></span><span class="switch ${autoOn === s.squad.length ? 'on' : autoOn ? 'mixed' : ''}"></span></div>
         <div class="hint" style="margin-top:4px">${t('sheet.autoAll.sub')}</div></div>
       <div><div class="sec">${t('sheet.now')}</div><div class="nowl">${order.filter(k => summary[k]).map(k => `<span ${tipAttr(t('act.' + k), '')}>${icon(ACT_ICON[k] ?? 'idle', 15)}${summary[k]}</span>`).join('')}${s.stockpile.items.length ? `<span ${tipAttr(t('camp.stash', { n: s.stockpile.items.length }), t('camp.stash.tip'))}>${icon('crate', 15)}${s.stockpile.items.length}</span>` : ''}</div>
@@ -840,6 +934,29 @@ export function createUI(sim, handlers, { settings = { ...DEFAULT_SETTINGS }, so
       <div class="shead"><span>${t('help.title')}</span><button class="ib" data-act="help" style="width:26px;height:26px">${icon('close', 15)}</button></div>
       <div><div class="sec">${t('help.basics')}</div>${['b1', 'b2', 'b3', 'b4'].map(k => `<p>${esc(t('help.' + k))}</p>`).join('')}</div>
       <div><div class="sec">${t('help.keys')}</div><div class="klist">${keyRows()}</div></div></div>`
+  }
+
+  // ---- Bottom command panel: assign Resources or any other role in one click -----------------
+  function renderCmdBar(unit, active, showPalette, uiState) {
+    const show = active && !showPalette && !uiState.placing && uiState.tool !== 'remove'
+    const role = unit ? roleOf(unit) : ROLE_NONE
+    const sigVal = show ? [getLang(), unit?.id ?? '', unit?.name ?? '', role].join('|') : ''
+    if (!changed('cmdbar', sigVal)) return
+    els.cmdbar.classList.toggle('open', show)
+    if (!show) return
+    const who = unit ? tName(unit.name) : ''
+    const roleLabel = unit ? t('role.short.' + role) : t('role.cmd.select')
+    const offCls = unit ? '' : 'off'
+    const whyAttr = unit ? '' : `data-why="${esc(t('role.cmd.select'))}"`
+    els.cmdbar.innerHTML = `
+      <div class="cmdhead"><span class="cn">${esc(who || t('role.title'))}</span><span class="cl">${esc(roleLabel)}</span></div>
+      <div class="cmdbtns">${ROLES.map(r => {
+        const on = unit && role === r
+        const tip = unit ? t('role.tip.' + r) : t('role.cmd.select')
+        return `<button class="cmdbtn ${on ? 'on' : ''} ${offCls}" style="--rc:${ROLE_COLOR[r]}" data-role-cmd="${r}" ${whyAttr} ${tipAttr(t('role.' + r), tip)}>${icon(ROLE_ICON[r], 18)}<span>${t('role.short.' + r)}</span></button>`
+      }).join('')}
+        <button class="cmdbtn auto ${unit && role === ROLE_NONE ? 'on' : ''} ${offCls}" style="--rc:${ROLE_COLOR.none}" data-role-cmd="${ROLE_NONE}" ${whyAttr} ${tipAttr(t('role.none'), unit ? t('role.tip.none') : t('role.cmd.select'))}>${icon(ROLE_ICON.none, 16)}<span>${t('role.short.none')}</span></button>
+      </div>`
   }
 
   // ---- Bottom action bar: placing, moving, taking down --------------------------------------
@@ -875,13 +992,15 @@ export function createUI(sim, handlers, { settings = { ...DEFAULT_SETTINGS }, so
       const p = project(u.x, u.z, 2.0)
       if (!p.visible || p.x < 0 || p.y < 60 || p.x > innerWidth || p.y > innerHeight) { el.style.display = 'none'; return }
       const sel = u.id === uiState.selectedUnitId
-      const act = describeActivity(u, sim, world), why = describeWhy(u, sim)
+      const act = describeActivity(u, sim, world), why = describeWhy(u, sim), r = roleOf(u)
       const compact = uiState.far && !sel
-      const key = [getLang(), act.text, why.tone, sel, compact, u.name].join('|')
+      const key = [getLang(), act.text, why.tone, r, sel, compact, u.name].join('|')
       if (el.dataset.key !== key) {
         el.dataset.key = key
         el.className = `ulab ${why.tone} ${sel ? 'sel' : ''}`
-        el.innerHTML = compact ? `<i></i>${icon(act.icon, 12)}` : `<i></i>${sel ? `<b>${esc(tName(u.name))}</b>` : ''}<span>${esc(act.text)}</span>`
+        el.style.setProperty('--rc', ROLE_COLOR[r])
+        const rIcon = r !== ROLE_NONE ? `<span class="ric">${icon(ROLE_ICON[r], 12)}</span>` : ''
+        el.innerHTML = compact ? `<i></i>${rIcon || icon(act.icon, 12)}` : `<i></i>${rIcon}${sel ? `<b>${esc(tName(u.name))}</b>` : ''}<span>${esc(act.text)}</span>`
         el.dataset.w = ''
       }
       el.style.display = 'flex'
@@ -1030,6 +1149,7 @@ export function createUI(sim, handlers, { settings = { ...DEFAULT_SETTINGS }, so
     if (changed('paletteOpen', showPalette)) els.palette.classList.toggle('open', showPalette)
     if (showPalette) renderPalette(s, stock, uiState)
     renderBar(uiState, stock, active)
+    renderCmdBar(unit, active, showPalette, uiState)
 
     const showCamp = Boolean(uiState.camp) && active
     if (changed('campOpen', showCamp)) els.camp.classList.toggle('open', showCamp)
@@ -1057,6 +1177,8 @@ export function createUI(sim, handlers, { settings = { ...DEFAULT_SETTINGS }, so
     update, showMenu, hideMenu, notify, radio, openContext, closeContext,
     isMenuOpen: () => Boolean(menuState),
     isContextOpen: () => Boolean(ctx),
+    isRolePickerOpen: () => Boolean(rolePickerFor),
+    closeRolePicker() { rolePickerFor = null },
     loaded() { loadedOnce = true; els.loading.classList.add('done') },
     get root() { return root }
   }

@@ -23,6 +23,22 @@ export function createNavigator(world, isItemSolid = () => true, extraSolids = (
   for (const o of obstacles) roomObstacles[o.room].push(o)
   items.forEach((item, index) => roomItems[item.room].push({ item, index }))
 
+  // Spatial bucket index (16m cells) for fast O(1) roomAt lookups on large maps.
+  const BUCKET = 16
+  const roomBuckets = new Map()
+  for (const r of rooms) {
+    const x0 = Math.floor(r.x / BUCKET), x1 = Math.floor((r.x + r.w) / BUCKET)
+    const z0 = Math.floor(r.z / BUCKET), z1 = Math.floor((r.z + r.d) / BUCKET)
+    for (let bz = z0; bz <= z1; bz++) {
+      for (let bx = x0; bx <= x1; bx++) {
+        const k = bx + ',' + bz
+        let list = roomBuckets.get(k)
+        if (!list) roomBuckets.set(k, list = [])
+        list.push(r)
+      }
+    }
+  }
+
   const gridCache = new Map()
 
   function invalidateRoom(roomId) {
@@ -30,8 +46,11 @@ export function createNavigator(world, isItemSolid = () => true, extraSolids = (
   }
 
   function roomAt(x, z) {
-    for (const r of rooms) {
-      if (x >= r.x && x <= r.x + r.w && z >= r.z && z <= r.z + r.d) return r.id
+    const list = roomBuckets.get(Math.floor(x / BUCKET) + ',' + Math.floor(z / BUCKET))
+    if (list) {
+      for (const r of list) {
+        if (x >= r.x && x <= r.x + r.w && z >= r.z && z <= r.z + r.d) return r.id
+      }
     }
     let best = 0, bestDist = Infinity
     for (const r of rooms) {
@@ -41,6 +60,21 @@ export function createNavigator(world, isItemSolid = () => true, extraSolids = (
       if (d < bestDist) { bestDist = d; best = r.id }
     }
     return best
+  }
+
+  function roomsNear(x, z, radius) {
+    const seen = new Set()
+    const out = []
+    const x0 = Math.floor((x - radius) / BUCKET), x1 = Math.floor((x + radius) / BUCKET)
+    const z0 = Math.floor((z - radius) / BUCKET), z1 = Math.floor((z + radius) / BUCKET)
+    for (let bz = z0; bz <= z1; bz++) {
+      for (let bx = x0; bx <= x1; bx++) {
+        const list = roomBuckets.get(bx + ',' + bz)
+        if (!list) continue
+        for (const r of list) if (!seen.has(r.id)) { seen.add(r.id); out.push(r) }
+      }
+    }
+    return out
   }
 
   function buildRoomGrid(roomId) {
@@ -361,11 +395,56 @@ export function createNavigator(world, isItemSolid = () => true, extraSolids = (
     return total
   }
 
+  function allRoomDistances(roomA) {
+    const dist = new Float64Array(rooms.length).fill(Infinity)
+    dist[roomA] = 0
+    const heapId = [roomA], heapD = [0]
+    const push = (id, d) => {
+      let i = heapId.length
+      heapId.push(id); heapD.push(d)
+      while (i > 0) {
+        const p = (i - 1) >> 1
+        if (heapD[p] <= d) break
+        heapId[i] = heapId[p]; heapD[i] = heapD[p]; i = p
+      }
+      heapId[i] = id; heapD[i] = d
+    }
+    const pop = () => {
+      const top = heapId[0], lastId = heapId.pop(), lastD = heapD.pop()
+      if (heapId.length) {
+        let i = 0, n = heapId.length
+        while (true) {
+          let l = (i << 1) + 1, r = l + 1, s = i
+          if (l < n && heapD[l] < lastD) s = l
+          if (r < n && heapD[r] < (s === i ? lastD : heapD[l])) s = r
+          if (s === i) break
+          heapId[i] = heapId[s]; heapD[i] = heapD[s]; i = s
+        }
+        heapId[i] = lastId; heapD[i] = lastD
+      }
+      return top
+    }
+    const done = new Uint8Array(rooms.length)
+    while (heapId.length) {
+      const cur = pop()
+      if (done[cur]) continue
+      done[cur] = 1
+      for (const edge of adj[cur]) {
+        if (edge.crawl || done[edge.to]) continue
+        const nd = dist[cur] + edge.cost
+        if (nd < dist[edge.to]) { dist[edge.to] = nd; push(edge.to, nd) }
+      }
+    }
+    return dist
+  }
+
   return {
     roomAt,
+    roomsNear,
     findPath,
     isWalkable,
     invalidateRoom,
-    roomDistance
+    roomDistance,
+    allRoomDistances
   }
 }

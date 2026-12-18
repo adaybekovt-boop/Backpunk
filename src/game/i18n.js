@@ -295,7 +295,37 @@ const EN = {
   'note.orderTired': '{who} is exhausted on your order.',
   'log.takenDown': '{who} takes down the {kind}.',
   'tip.building.remove': 'Click to take it down', 'tip.building.keep': 'Click to keep it',
-  'tip.ground.hint': 'Click to send {who} here to stay · right-click for more'
+  'tip.ground.hint': 'Click to send {who} here to stay · right-click for more',
+
+  // Round 5: persistent roles and command panel
+  'role.title': 'Role', 'role.change': 'Change', 'role.none': 'General',
+  'role.resources': 'Resources', 'role.food': 'Food', 'role.builder': 'Builder',
+  'role.scout': 'Scout/Rescue', 'role.guard': 'Guard', 'role.rest': 'Rest',
+  'role.short.none': 'Auto', 'role.short.resources': 'Resources', 'role.short.food': 'Food',
+  'role.short.builder': 'Builder', 'role.short.scout': 'Scout', 'role.short.guard': 'Guard', 'role.short.rest': 'Rest',
+  'role.tip.none': 'Follows camp priorities when free.',
+  'role.tip.resources': 'Keeps going out for items, bringing materials home and dismantling them.',
+  'role.tip.food': 'Finds food crates and cooks in a kitchen whenever stock has room.',
+  'role.tip.builder': 'Builds placed plans and takes down marked buildings.',
+  'role.tip.scout': 'Explores far rooms, reports by radio and brings in known survivors.',
+  'role.tip.guard': 'Patrols around the fire and intercepts creatures.',
+  'role.tip.rest': 'Sleeps in the best free bed or by the fire; gets up only to eat.',
+  'role.pick.tip': 'Click to choose a lasting role for {who} (2 clicks).',
+  'role.cmd.tip': 'Assign {who} to keep doing this role.',
+  'role.cmd.select': 'Select a person first.',
+  'why.role': 'Role · {role}',
+  'badge.role': 'Role',
+  'act.guard': 'Guarding',
+  'act.d.guard': 'Standing guard by camp', 'act.d.guardGo': 'Patrolling to guard post',
+  'act.d.roleIdle.noPlans': 'Waiting for build plans',
+  'act.d.roleIdle.full': 'Food stock full · standing by',
+  'act.d.roleIdle.noItems': 'No items left to salvage',
+  'act.d.roleIdle.noFood': 'No food found yet',
+  'act.d.roleIdle.explored': 'All rooms explored · standing by',
+  'act.d.roleIdle.alert': 'Holding at camp during threat',
+  'cmd.title': 'Role command', 'cmd.for': '{who}',
+  'insp.orders': 'Direct orders', 'insp.role.sub': 'Keeps doing this until changed. Direct orders still come first.',
+  'camp.roles': 'Roles at a glance', 'camp.roles.none': 'nobody', 'camp.roles.auto': 'General (Auto)'
 }
 
 const RU = {
@@ -573,7 +603,37 @@ const RU = {
   'note.orderTired': '{who} выбивается из сил на вашем приказе.',
   'log.takenDown': '{who} разбирает постройку: {kind}.',
   'tip.building.remove': 'Нажмите, чтобы разобрать', 'tip.building.keep': 'Нажмите, чтобы оставить',
-  'tip.ground.hint': 'Нажмите, чтобы {who} встал здесь · правый щелчок — ещё'
+  'tip.ground.hint': 'Нажмите, чтобы {who} встал здесь · правый щелчок — ещё',
+
+  // Round 5: persistent roles and command panel
+  'role.title': 'Роль', 'role.change': 'Сменить', 'role.none': 'Общая',
+  'role.resources': 'Ресурсы', 'role.food': 'Еда', 'role.builder': 'Строитель',
+  'role.scout': 'Разведка/Спас.', 'role.guard': 'Охрана', 'role.rest': 'Отдых',
+  'role.short.none': 'Авто', 'role.short.resources': 'Ресурсы', 'role.short.food': 'Еда',
+  'role.short.builder': 'Стройка', 'role.short.scout': 'Разведка', 'role.short.guard': 'Охрана', 'role.short.rest': 'Отдых',
+  'role.tip.none': 'В свободное время берёт работу по приоритетам лагеря.',
+  'role.tip.resources': 'Постоянно ходит за вещами, приносит материалы и разбирает их.',
+  'role.tip.food': 'Ищет еду и готовит на кухне, пока на складе есть место.',
+  'role.tip.builder': 'Строит размещённые планы и разбирает отмеченные постройки.',
+  'role.tip.scout': 'Разведывает дальние комнаты, выходит на связь и спасает выживших.',
+  'role.tip.guard': 'Патрулирует вокруг костра и перехватывает тварей.',
+  'role.tip.rest': 'Спит в лучшей свободной кровати или у костра; встаёт только поесть.',
+  'role.pick.tip': 'Нажмите, чтобы выбрать постоянную роль: {who} (2 клика).',
+  'role.cmd.tip': 'Назначить: {who} будет постоянно выполнять эту роль.',
+  'role.cmd.select': 'Сначала выберите человека.',
+  'why.role': 'Роль · {role}',
+  'badge.role': 'Роль',
+  'act.guard': 'Охраняет',
+  'act.d.guard': 'Стоит на охране лагеря', 'act.d.guardGo': 'Идёт на пост охраны',
+  'act.d.roleIdle.noPlans': 'Ждёт планов стройки',
+  'act.d.roleIdle.full': 'Склад еды полон · дежурит',
+  'act.d.roleIdle.noItems': 'Нечего разбирать',
+  'act.d.roleIdle.noFood': 'Еда пока не найдена',
+  'act.d.roleIdle.explored': 'Всё разведано · дежурит',
+  'act.d.roleIdle.alert': 'Держится у лагеря при угрозе',
+  'cmd.title': 'Команда роли', 'cmd.for': '{who}',
+  'insp.orders': 'Прямые приказы', 'insp.role.sub': 'Выполняет постоянно, пока не смените. Прямой приказ главнее.',
+  'camp.roles': 'Роли в отряде', 'camp.roles.none': 'никого', 'camp.roles.auto': 'Общая (Авто)'
 }
 
 const DICT = { en: EN, ru: RU }
