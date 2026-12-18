@@ -36,7 +36,8 @@ export class Flag{
     const cap=new THREE.Mesh(new THREE.SphereGeometry(.04,10,8),steel)
     cap.position.y=height+.02
     const geo=new THREE.PlaneGeometry(1.05,.66,24,12).translate(.525,0,0)
-    const cloth=new THREE.MeshStandardMaterial({map:emblem(color),roughness:.85,side:THREE.DoubleSide,
+    const map=emblem(color)
+    const cloth=new THREE.MeshStandardMaterial({map,emissiveMap:map,emissive:new THREE.Color(1,1,1),emissiveIntensity:0,roughness:.85,side:THREE.DoubleSide,
       normalMap:detailTexture('fabric','normal'),normalScale:new THREE.Vector2(.5,.5)})
     cloth.onBeforeCompile=s=>{
       s.uniforms.flagTime=time
@@ -64,7 +65,10 @@ export class Flag{
   update(dt,elapsed){
     time.value=elapsed
     // Seen from straight above a real flag is a line: lean the cloth toward the camera instead.
-    this.cloth.rotation.x=-THREE.MathUtils.smoothstep(env.toCam.value.y,.85,.99)*1.1
+    const top=THREE.MathUtils.smoothstep(env.toCam.value.y,.85,.99)
+    this.cloth.rotation.x=-top*1.1
+    // Leaned flat, the cloth sits above the wall lamps' height and above the fire: keep it legible.
+    this.cloth.material.emissiveIntensity=top*.22
   }
   dispose(){this.object.removeFromParent()}
 }

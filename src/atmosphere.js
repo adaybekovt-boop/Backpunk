@@ -86,7 +86,7 @@ export function atmosphere(renderer,scene,camera,mounted){
     const amount=1-THREE.MathUtils.smoothstep(span,15,50)
     // The game camera looks straight down (angle 0) at spans 9-120: keep haze and grade on
     // at play zoom, fade them out toward the whole-map view.
-    const mood=angle?0:1-THREE.MathUtils.smoothstep(span,60,130)
+    const mood=angle?0:.75*(1-THREE.MathUtils.smoothstep(span,60,130))
     env.mood.value=mood
     view.value.set(x,z,span,angle ? amount:0)
     cameraDir.value.set(Math.sin(yaw),Math.cos(yaw))

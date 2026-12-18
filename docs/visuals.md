@@ -39,6 +39,8 @@ Measured in Brave with Metal ANGLE, at a 1512×945 window and DPR 2, so a 3024×
 
 With vsync on, every view holds **120 fps**, the panel's refresh rate.
 
+**Inside the game from `game-logic`** (trial merge, `createGameAssets` in place of the placeholders, the HUD on top, the same 3024×1890 buffer): **244 fps** uncapped and **120 fps** with vsync. Frames from that run, taken by the logic's own playthrough script: [camp lit](visuals/game-camp.jpg), [carrying an item](visuals/game-carry.jpg). The HUD in them belongs to `game-logic`.
+
 What was cut to keep it there:
 
 - **No real-time shadow maps and no Three.js point lights.** All lamp light is baked, people and props get soft blob shadows, and campfires are 4 custom wall-aware light slots (`MAX_FIRES`). A fifth fire draws but gives no light.
