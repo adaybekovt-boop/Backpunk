@@ -1237,7 +1237,7 @@ export function createSimulation(world, { onEvent = () => {} } = {}) {
     return t
   }
   function daysOfFood() {
-    const perDay = Math.max(1, state.squad.length) * FOOD.MEALS.length
+    const perDay = Math.max(1, state.squad.length)
     return state.stockpile.rations / perDay
   }
 

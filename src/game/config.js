@@ -174,7 +174,7 @@ export const BUILDINGS = Object.freeze([
   { kind: 'wall', cat: 'defense', cost: { wood: 2 }, time: 2.2, size: [1.9, 0.9], hp: 90, defense: true },
   { kind: 'cratewall', cat: 'defense', cost: { wood: 3, metal: 1 }, time: 3.2, size: [2.1, 0.9], hp: 160, defense: true },
   { kind: 'scrapwall', cat: 'defense', cost: { metal: 3, parts: 1 }, time: 4.0, size: [2.2, 1.0], hp: 260, defense: true },
-  { kind: 'cot', cat: 'rest', cost: { wood: 2, plastic: 1 }, time: 2.0, size: [1.0, 2.0], hp: 60, beds: 1, rest: 1.6 },
+  { kind: 'cot', cat: 'rest', cost: { wood: 2, plastic: 1 }, time: 2.0, size: [2.0, 1.0], hp: 60, beds: 1, rest: 1.6 },
   { kind: 'house', cat: 'rest', cost: { wood: 3, metal: 2 }, time: 3.4, size: [2.2, 1.9], hp: 120, beds: 2, rest: 2.0, morale: 0.08 },
   { kind: 'bunks', cat: 'rest', cost: { wood: 5, metal: 2, plastic: 1 }, time: 4.6, size: [2.4, 1.2], hp: 140, beds: 4, rest: 2.2, morale: 0.1 },
   { kind: 'bench', cat: 'work', cost: { wood: 3, metal: 1 }, time: 2.8, size: [1.8, 1.0], hp: 90, bench: true },

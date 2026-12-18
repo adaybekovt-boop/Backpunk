@@ -1,9 +1,11 @@
-// Interface: top bar (time, speed, resources, morale), bottom command panel (orders, build, stash),
-// selected-person card with the squad roster, event feed, tooltips and the main menu.
-// Every picture comes from the one icon set in icons.js.
-import { RECIPES } from './config.js'
+// Interface: top bar (time, speed, morale, food, materials), person card with skills and orders,
+// camp panel (what everyone is doing, priorities, range, build), build menu and placement bar,
+// building card, event feed, notifications, radio subtitles, tooltips and the main menu.
+// Every word comes from i18n.js, every picture from icons.js.
+import { BUILDINGS, BUILD_CATEGORIES, buildingDef, WORK_TYPES, PRIORITY_PRESETS, WORK_RANGES, SKILLS, SKILL_MAX, SKILL_EFFECT, XP_PER_LEVEL } from './config.js'
 import { formatClock } from './sim.js'
-import { icon, RESOURCE_ICON, RESOURCE_LABEL, traitIcon } from './icons.js'
+import { icon, RESOURCE_ICON, traitIcon } from './icons.js'
+import { t, tName, traitText, getLang, setLang, onLang, LANGS } from './i18n.js'
 
 const STYLES = `
   :root { --panel: rgba(17,15,11,.92); --panel2: rgba(30,27,20,.92); --line: rgba(233,192,90,.2); --line2: rgba(233,192,90,.55);
@@ -86,7 +88,7 @@ const STYLES = `
   #card .trait { display: inline-flex; align-items: center; gap: 5px; margin-top: 6px; padding: 2px 8px 2px 5px; border-radius: 3px; background: rgba(233,192,90,.12); color: var(--amber); font: 600 12px var(--cond); letter-spacing: .08em; text-transform: uppercase; pointer-events: auto; }
   #card .locate { position: absolute; top: 10px; right: 10px; width: 30px; height: 30px; }
   #card .rows { grid-column: 1 / -1; display: grid; gap: 7px; }
-  .stat { display: grid; grid-template-columns: 22px 62px 1fr 64px; align-items: center; gap: 8px; pointer-events: auto; }
+  .stat { display: grid; grid-template-columns: 22px 78px 1fr 84px; align-items: center; gap: 8px; pointer-events: auto; }
   .stat .ic { color: var(--dim); }
   .stat .bar { height: 7px; border-radius: 4px; background: rgba(255,255,255,.1); overflow: hidden; }
   .stat .bar i { display: block; height: 100%; border-radius: 4px; transition: width .3s; }
@@ -183,63 +185,213 @@ const STYLES = `
   #loading .bar i { display: block; width: 40%; height: 100%; background: var(--amber); animation: load 1.2s infinite ease-in-out; }
   @keyframes load { 0% { transform: translateX(-100%); } 100% { transform: translateX(260%); } }
   @media (max-width: 1180px) { #dock { left: 14px; } #left { bottom: 196px; } .res .cap { display: none; } }
+
+  /* Round 3 */
+  #food { min-width: 104px; }
+  #food .sub { font: 600 10.5px/1 var(--cond); letter-spacing: .08em; color: var(--dim); white-space: nowrap; }
+  #food.low .sub { color: var(--red); }
+  #food .num small { font-size: 12px; color: var(--dim); }
+  #toasts { position: absolute; top: 70px; right: 14px; width: 310px; display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
+  .toast { display: grid; grid-template-columns: 24px 1fr; gap: 2px 9px; align-items: center; padding: 8px 11px 8px 9px; border-radius: 5px;
+    background: rgba(14,13,10,.94); border: 1px solid var(--line); border-left: 3px solid var(--amber); box-shadow: 0 6px 18px rgba(0,0,0,.45);
+    animation: tin .28s ease-out; transition: opacity .5s, transform .5s; }
+  .toast.out { opacity: 0; transform: translateX(24px); }
+  .toast .ic { color: var(--amber); grid-row: span 2; }
+  .toast .tl { font-size: 13px; color: var(--text); }
+  .toast .tr { font: 600 10.5px/1 var(--cond); letter-spacing: .12em; text-transform: uppercase; color: var(--dim); display: flex; align-items: center; gap: 6px; }
+  .toast.good { border-left-color: var(--green); } .toast.good .ic { color: var(--green); }
+  .toast.warn { border-left-color: #f0a04e; } .toast.warn .ic { color: #f0a04e; }
+  .toast.danger { border-left-color: var(--red); background: rgba(48,14,9,.95); } .toast.danger .ic { color: var(--red); }
+  .toast.radio { border-left-color: var(--blue); background: linear-gradient(90deg, rgba(20,34,40,.96), rgba(14,13,10,.95)); }
+  .toast.radio .tr { color: var(--blue); }
+  .bars { display: inline-flex; gap: 2px; align-items: flex-end; height: 10px; }
+  .bars i { width: 2px; background: var(--blue); animation: bar .5s infinite alternate; }
+  .bars i:nth-child(1) { height: 4px; animation-delay: -.1s; } .bars i:nth-child(2) { height: 8px; animation-delay: -.3s; }
+  .bars i:nth-child(3) { height: 6px; animation-delay: -.2s; } .bars i:nth-child(4) { height: 10px; }
+  .weak .bars i { background: var(--faint); }
+  @keyframes bar { to { transform: scaleY(.3); } }
+  @keyframes tin { from { opacity: 0; transform: translateX(30px); } }
+  #subtitle { position: absolute; left: 50%; bottom: 196px; transform: translateX(-50%); max-width: min(640px, 70vw); padding: 8px 16px; border-radius: 4px;
+    background: rgba(8,10,11,.86); border: 1px solid rgba(138,212,255,.28); color: #dcefff; font-size: 15px; text-align: center; display: none; }
+  #subtitle b { font: 600 12px var(--cond); letter-spacing: .14em; text-transform: uppercase; color: var(--blue); margin-right: 8px; }
+  #subtitle.weak { color: #9fb2bd; }
+  #tag { position: absolute; transform: translate(-50%, -100%); padding: 3px 8px 3px 6px; border-radius: 3px; display: none; align-items: center; gap: 5px;
+    background: rgba(12,11,8,.88); border: 1px solid var(--amber); color: var(--text); font: 600 12px var(--cond); letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; }
+  #tag .ic { color: var(--amber); }
+  #tag:after { content: ''; position: absolute; left: 50%; bottom: -5px; margin-left: -4px; border: 4px solid transparent; border-top-color: var(--amber); border-bottom: 0; }
+
+  /* Card additions */
+  #card .mode { display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; padding: 2px 7px 2px 4px; border-radius: 3px; font: 600 11px var(--cond); letter-spacing: .08em; text-transform: uppercase; pointer-events: auto; }
+  #card .mode.auto { background: rgba(147,214,163,.12); color: var(--green); }
+  #card .mode.order { background: rgba(138,212,255,.14); color: var(--blue); }
+  #card .lvl { grid-column: 1 / -1; display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; pointer-events: auto; }
+  #card .lvl .xp { height: 4px; border-radius: 2px; background: rgba(255,255,255,.1); overflow: hidden; }
+  #card .lvl .xp i { display: block; height: 100%; background: var(--amber); }
+  #card .lvl .pts { font: 600 11px var(--cond); letter-spacing: .08em; text-transform: uppercase; color: var(--amber); animation: pulse2 1.4s infinite; }
+  @keyframes pulse2 { 50% { opacity: .55; } }
+  .skills { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 5px 10px; }
+  .skill { display: grid; grid-template-columns: 18px 1fr auto 20px; align-items: center; gap: 6px; pointer-events: auto; font: 600 11.5px var(--cond); letter-spacing: .08em; text-transform: uppercase; color: var(--dim); }
+  .skill .ic { color: var(--dim); }
+  .skill.has { color: var(--text); } .skill.has .ic { color: var(--amber); }
+  .pips { display: flex; gap: 2px; }
+  .pips i { width: 7px; height: 7px; border-radius: 1px; background: rgba(255,255,255,.12); }
+  .pips i.on { background: var(--amber); }
+  .skill .add { width: 20px; height: 20px; padding: 0; display: grid; place-items: center; border-radius: 3px; cursor: pointer; color: #1a1508; background: var(--amber); border: 0; }
+  .skill .add:hover { background: #ffe08a; }
+  .orders { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
+  .ord { pointer-events: auto; position: relative; height: 46px; padding: 4px 2px 3px; display: flex; flex-direction: column; align-items: center; justify-content: space-between; cursor: pointer;
+    color: var(--text); border-radius: 4px; background: rgba(255,240,200,.05); border: 1px solid var(--line); transition: background .12s, border-color .12s; }
+  .ord .ic { color: var(--amber); }
+  .ord span { font: 600 10px/1 var(--cond); letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; }
+  .ord kbd { position: absolute; top: 2px; right: 3px; font: 600 9px var(--cond); color: var(--faint); }
+  .ord:hover { background: rgba(233,192,90,.18); border-color: var(--line2); }
+  .ord.on { background: rgba(138,212,255,.16); border-color: var(--blue); }
+  .ord.on .ic { color: var(--blue); }
+  .ord.off { cursor: not-allowed; color: var(--faint); border-style: dashed; border-color: rgba(255,255,255,.1); background: transparent; }
+  .ord.off .ic { color: var(--faint); }
+  .ord.danger:not(.off) { border-color: rgba(232,112,90,.7); animation: pulse 1.2s infinite; } .ord.danger:not(.off) .ic { color: var(--red); }
+  .chip .far { position: absolute; bottom: 2px; right: 2px; color: var(--blue); }
+  .chip .pt { position: absolute; top: -5px; left: -5px; width: 14px; height: 14px; border-radius: 50%; background: var(--amber); color: #1a1508; font: 700 10px/14px var(--cond); text-align: center; }
+
+  /* Camp panel */
+  #camp { display: flex; align-items: stretch; gap: 12px; padding: 9px 12px; }
+  #camp .col { display: flex; flex-direction: column; gap: 6px; }
+  .now { display: flex; flex-wrap: wrap; gap: 4px 10px; max-width: 170px; min-width: 120px; }
+  .now span { display: inline-flex; align-items: center; gap: 4px; font: 600 13px var(--cond); color: var(--text); pointer-events: auto; }
+  .now .ic { color: var(--amber); }
+  .now .hint { font: 12px/1.25 -apple-system, BlinkMacSystemFont, sans-serif; color: #f0a04e; }
+  .prio { display: flex; gap: 4px; }
+  .pw { pointer-events: auto; width: 62px; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 5px 2px 6px; border-radius: 4px; background: rgba(255,240,200,.04); border: 1px solid var(--line); cursor: default; }
+  .pw .ic { color: var(--amber); }
+  .pw.off .ic, .pw.off .pl { color: var(--faint); }
+  .pw .pl { font: 600 10.5px/1 var(--cond); letter-spacing: .08em; text-transform: uppercase; }
+  .pw .lv { display: flex; gap: 2px; }
+  .pw .lv button { width: 15px; height: 9px; padding: 0; border-radius: 2px; cursor: pointer; background: rgba(255,255,255,.12); border: 0; }
+  .pw .lv button.on { background: var(--amber); }
+  .pw .lv button:hover { outline: 1px solid var(--amber); }
+  .pw.boost { border-color: rgba(232,112,90,.6); }
+  .presets { display: flex; gap: 4px; }
+  .sbtn { pointer-events: auto; padding: 5px 8px; cursor: pointer; color: var(--dim); background: rgba(255,240,200,.04); border: 1px solid var(--line); border-radius: 4px;
+    font: 600 11px var(--cond); letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; }
+  .sbtn:hover { border-color: var(--line2); color: var(--text); }
+  .sbtn.on { background: var(--amber); color: #1a1508; border-color: #ffe79a; }
+  .opts.sm .opt { padding: 5px 8px; font-size: 11px; }
+  .bigbtn { pointer-events: auto; width: 88px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; cursor: pointer; color: var(--text); border-radius: 5px;
+    background: linear-gradient(180deg, rgba(233,192,90,.22), rgba(233,192,90,.08)); border: 1px solid var(--line2); position: relative; }
+  .bigbtn .ic { color: var(--amber); }
+  .bigbtn span { font: 600 13px var(--cond); letter-spacing: .12em; text-transform: uppercase; }
+  .bigbtn kbd { position: absolute; top: 4px; right: 6px; font: 600 10px var(--cond); color: var(--faint); }
+  .bigbtn:hover, .bigbtn.on { background: var(--amber); color: #1a1508; } .bigbtn:hover .ic, .bigbtn.on .ic { color: #1a1508; }
+
+  /* Build menu */
+  #build { display: none; flex-direction: column; gap: 8px; padding: 10px 12px 12px; width: min(760px, 100%); }
+  #build.open { display: flex; }
+  .tabs { display: flex; gap: 4px; }
+  .tab { pointer-events: auto; padding: 6px 10px; cursor: pointer; color: var(--dim); background: transparent; border: 1px solid transparent; border-radius: 4px;
+    font: 600 12px var(--cond); letter-spacing: .1em; text-transform: uppercase; display: flex; align-items: center; gap: 6px; }
+  .tab:hover { color: var(--text); border-color: var(--line); }
+  .tab.on { color: #1a1508; background: var(--amber); }
+  .tab.on .ic { color: #1a1508; }
+  .bcards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .bcard { pointer-events: auto; display: grid; grid-template-columns: 38px 1fr; gap: 3px 10px; padding: 9px 10px; text-align: left; cursor: pointer; color: var(--text);
+    background: rgba(255,240,200,.05); border: 1px solid var(--line); border-radius: 5px; transition: background .12s, border-color .12s; }
+  .bcard:hover { background: rgba(233,192,90,.16); border-color: var(--amber); }
+  .bcard .ic { color: var(--amber); grid-row: span 3; align-self: start; }
+  .bcard .bn { font: 600 14px/1.1 var(--cond); letter-spacing: .08em; text-transform: uppercase; display: flex; gap: 6px; align-items: center; }
+  .bcard .brow { display: flex; align-items: center; gap: 10px; }
+  .bcard .brow em { font: 600 10.5px var(--cond); font-style: normal; color: var(--dim); letter-spacing: .1em; text-transform: uppercase; }
+  .bcard .bd { font-size: 12px; color: #cfc6ae; line-height: 1.3; }
+  .bcard .cost { justify-content: flex-start; }
+  .bcard.off { cursor: not-allowed; border-style: dashed; } .bcard.off .ic { color: var(--faint); } .bcard.off .bn { color: var(--dim); }
+  .bcard .why { font-size: 11.5px; color: var(--red); }
+  #placing { display: none; align-items: center; gap: 10px; padding: 8px 12px; }
+  #placing.open { display: flex; }
+  #placing .ic { color: var(--amber); }
+  #placing .pn { font: 600 14px var(--cond); letter-spacing: .1em; text-transform: uppercase; }
+  #placing .ph { font-size: 12px; color: var(--dim); }
+  #placing .pr { font-size: 12px; color: var(--red); }
+  #bpop { position: absolute; right: 14px; bottom: 14px; width: 280px; padding: 12px; display: none; flex-direction: column; gap: 8px; }
+  #bpop.open { display: flex; }
+  #bpop .bh { display: flex; align-items: center; gap: 9px; font: 600 17px var(--cond); letter-spacing: .08em; text-transform: uppercase; }
+  #bpop .bh .ic { color: var(--amber); }
+  #bpop .bs { font: 600 11.5px var(--cond); letter-spacing: .1em; text-transform: uppercase; color: var(--dim); }
+  #bpop .bd { font-size: 12.5px; color: #cfc6ae; }
+  #bpop .hp { height: 5px; border-radius: 3px; background: rgba(255,255,255,.1); overflow: hidden; }
+  #bpop .hp i { display: block; height: 100%; background: var(--green); }
+  #bpop .row2 { display: flex; gap: 6px; justify-content: flex-end; }
+  #bpop .close { position: absolute; top: 8px; right: 8px; width: 26px; height: 26px; }
+  @media (max-width: 1360px) { .pw { width: 54px; } .now { max-width: 130px; } }
 `
 
 const ORDERS = [
-  { id: 'scavenge', icon: 'scavenge', label: 'Scavenge', key: 'Q', tip: 'Fetch the nearest furniture or gear for the stash.' },
-  { id: 'food', icon: 'food', label: 'Food run', key: 'E', tip: 'Fetch the nearest ration crate.' },
-  { id: 'rescue', icon: 'rescue', label: 'Rescue', key: 'R', tip: 'Bring the nearest survivor to camp.' },
-  { id: 'rest', icon: 'rest', label: 'Rest', key: 'T', tip: 'Recover by the campfire.' },
-  { id: 'defend', icon: 'defend', label: 'Defend', key: 'F', tip: 'Drive the creature back.' }
+  { id: 'food', icon: 'food', key: 'E' },
+  { id: 'search', icon: 'search', key: 'Q' },
+  { id: 'rescue', icon: 'rescue', key: 'R' },
+  { id: 'rest', icon: 'rest', key: 'T' },
+  { id: 'defend', icon: 'defend', key: 'F' },
+  { id: 'auto', icon: 'camp', key: 'G' }
 ]
-const BUILD_KEYS = { wall: 'Z', house: 'X', jammer: 'C' }
-const BUILD_TIPS = { wall: 'Takes the creature\'s attacks.', house: 'Rest twice as fast. Lifts morale.', jammer: 'Slows and wears down creatures.' }
 export const ORDER_KEYS = Object.fromEntries(ORDERS.map(o => ['Key' + o.key, o.id]))
-export const BUILD_KEY_CODES = Object.fromEntries(Object.entries(BUILD_KEYS).map(([k, v]) => ['Key' + v, k]))
+const WORK_ICON = { food: 'food', build: 'build', salvage: 'dismantle', haul: 'carry', explore: 'search' }
+const SKILL_ICON = { work: 'traitWork', carry: 'carry', dark: 'eye', nerve: 'traitMorale' }
+const CAT_ICON = { defense: 'wall', rest: 'house', work: 'bench', food: 'growbed', light: 'radio' }
+const ACT_ICON = { idle: 'idle', hide: 'warn', setup: 'campfire', haul: 'carry', food: 'food', salvage: 'dismantle', build: 'build', explore: 'search',
+  search: 'search', rescue: 'rescue', rest: 'rest', eat: 'rations', defend: 'defend', move: 'move' }
+export const buildingIcon = kind => kind
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
 
 // "2 wood, 1 metal" as icons with numbers. have: stock to compare against (missing ones turn red).
 export function costHtml(cost, have = null, size = 14) {
   return `<span class="cost">${Object.entries(cost).map(([k, v]) =>
-    `<span class="${have && (have[k] ?? 0) < v ? 'miss' : ''}" title="">${icon(RESOURCE_ICON[k] ?? 'crate', size)}${v}</span>`).join('')}</span>`
+    `<span class="${have && (have[k] ?? 0) < v ? 'miss' : ''}">${icon(RESOURCE_ICON[k] ?? 'crate', size)}${v}</span>`).join('')}</span>`
 }
-const costWords = cost => Object.entries(cost).map(([k, v]) => `${v} ${(RESOURCE_LABEL[k] ?? k).toLowerCase()}`).join(', ')
+const costWords = cost => Object.entries(cost).map(([k, v]) => `${v} ${t('res.' + k).toLowerCase()}`).join(', ')
 
-export function describeActivity(u, state) {
-  if (u.state === 'plant-flag') return { icon: 'flag', text: 'Planting the flag' }
-  if (u.task?.type === 'setup-camp') return { icon: 'campfire', text: u.task.arrived ? 'Lighting the campfire' : 'Running to camp' }
-  if (u.state === 'return-item' && u.carryItem) return { icon: 'carry', text: `Carrying ${u.carryItem.label} to camp` }
-  if (u.state === 'scavenge') {
-    const it = state.items[u.task?.itemIndex]
-    const food = u.task?.expedition === 'food'
-    return { icon: food ? 'food' : 'scavenge', text: u.task?.phase === 'picking' ? `Packing up ${it?.label ?? 'item'}` : `Going for ${it?.label ?? 'item'}` }
-  }
-  if (u.state === 'dismantle') return { icon: 'dismantle', text: 'Breaking down an item' }
-  if (u.state === 'build') {
-    const st = state.structures.find(s => s.id === u.task?.structureId)
-    return { icon: 'build', text: `Building ${st?.label ?? 'structure'}` }
-  }
-  if (u.state === 'rescue') return { icon: 'rescue', text: `Rescuing ${state.survivors[u.task?.survivorIndex]?.name ?? 'survivor'}` }
-  if (u.state === 'rest') return { icon: 'rest', text: u.path?.length ? 'Heading to the campfire' : 'Resting by the campfire' }
-  if (u.state === 'defend') return { icon: 'defend', text: 'Fighting off the creature' }
-  if (u.state === 'move') return { icon: 'move', text: 'Moving' }
-  return { icon: 'idle', text: 'Idle' }
+// What a building does, in one line.
+export function buildingDesc(def) {
+  const n = def.rest ?? def.foodCap ?? def.grow ?? def.light ?? def.jam ?? ''
+  return t('b.' + def.kind + '.desc', { n })
 }
-function activeOrder(u) {
-  if (!u) return null
-  if (u.state === 'scavenge' || u.state === 'return-item') return u.task?.expedition === 'food' || u.carryItem?.category === 'food' ? 'food' : 'scavenge'
-  if (['rescue', 'rest', 'defend'].includes(u.state)) return u.state
-  return null
+
+// One line for what a person is doing, with an icon.
+export function describeActivity(u, sim, world) {
+  const s = sim.state, tk = u.task, k = sim.activityKind(u)
+  const out = (key, params, ic = ACT_ICON[k] ?? 'idle') => ({ icon: ic, text: t(key, params), kind: k })
+  if (u.state === 'plant-flag' || tk?.type === 'plant-flag') return out('act.d.flag', {}, 'flag')
+  if (tk?.type === 'setup-camp') return out(tk.arrived ? 'act.d.fire' : 'act.d.toCamp', {}, 'campfire')
+  switch (tk?.type) {
+    case 'haul':
+      if (u.carryItem) return out('act.d.carry', { item: u.carryItem.kind }, u.carryItem.food ? 'food' : 'carry')
+      return out('act.d.haul', { item: s.items[tk.itemIndex]?.kind ?? 'crate' })
+    case 'dismantle': return out('act.d.salvage', { item: s.stockpile.items.find(i => i.id === tk.stashedId)?.kind ?? 'crate' })
+    case 'build': return out('act.d.build', { kind: s.structures.find(st => st.id === tk.structureId)?.kind ?? 'wall' })
+    case 'explore': return out('act.d.explore', { area: world.areas[world.rooms[tk.room]?.area]?.kind ?? 'common' })
+    case 'search': return out('act.d.search')
+    case 'rescue': return out(tk.phase === 'home' ? 'act.d.rescueBack' : 'act.d.rescue', { name: s.survivors[tk.survivorIndex]?.name ?? '' })
+    case 'rest': return out(tk.bedId != null ? 'act.d.restBed' : 'act.d.rest')
+    case 'eat': return out('act.d.eat')
+    case 'defend': return out('act.d.defend')
+    case 'move': return out('act.d.move')
+  }
+  return out(u.panic ? 'act.d.hide' : 'act.d.idle')
 }
-const hungerWord = h => h > 85 ? 'Starving' : h > 70 ? 'Hungry' : h > 45 ? 'Peckish' : 'Fed'
-const tiredWord = t => t > 85 ? 'Exhausted' : t > 75 ? 'Tired' : t > 45 ? 'Weary' : 'Rested'
+const level4 = (v, a, b, c) => v > c ? 3 : v > b ? 2 : v > a ? 1 : 0
 const hungerColor = h => h > 70 ? '#e8705a' : h > 45 ? '#e3b25a' : '#93d6a3'
-const tiredColor = t => t > 75 ? '#e8705a' : t > 45 ? '#e3b25a' : '#8ad4ff'
+const tiredColor = v => v > 75 ? '#e8705a' : v > 45 ? '#e3b25a' : '#8ad4ff'
+
+// Garbled radio: a weak signal loses letters to static.
+function garble(text, amount, seed = 1) {
+  let r = seed * 9301 + 49297
+  return [...text].map(c => {
+    r = (r * 9301 + 49297) % 233280
+    return /\S/.test(c) && r / 233280 < amount ? (r % 3 ? '·' : '~') : c
+  }).join('')
+}
 
 export const DEFAULT_SETTINGS = Object.freeze({ master: 0.8, ambience: 0.8, effects: 0.8, interface: 0.6, resolution: 'full', bloom: true, grain: true, showFps: false, fpsCap: 60 })
 
-export function createUI(sim, handlers, { settings = { ...DEFAULT_SETTINGS }, sound = null } = {}) {
+export function createUI(sim, handlers, { settings = { ...DEFAULT_SETTINGS }, sound = null, world = sim.state.world, project = null } = {}) {
   const styleEl = document.createElement('style')
   styleEl.textContent = STYLES
   document.head.append(styleEl)
@@ -247,42 +399,51 @@ export function createUI(sim, handlers, { settings = { ...DEFAULT_SETTINGS }, so
   const root = document.createElement('div')
   root.id = 'hud'
   root.className = 'hidden'
+  document.body.append(root)
   const tipAttr = (title, body, key = '') => `data-tip="${esc(title)}|${esc(body)}|${esc(key)}"`
-  root.innerHTML = `
+  let els = null
+  const sig = {}
+  const changed = (key, value) => { if (sig[key] === value) return false; sig[key] = value; return true }
+
+  function buildDom() {
+    root.innerHTML = `
     <div id="topbar">
       <div class="cluster">
-        <button class="ibtn" data-act="menu" ${tipAttr('Menu', 'Pause and open the menu.', 'Esc')}>${icon('menu')}</button>
+        <button class="ibtn" data-act="menu" ${tipAttr(t('ui.menu'), t('ui.menu.tip'), 'Esc')}>${icon('menu')}</button>
         <div class="sep"></div>
-        <div id="clock" ${tipAttr('Time', 'One day lasts four minutes at normal speed.')}>${icon('day', 22)}<div><div class="cap" data-el="day">Day 1</div><div class="time" data-el="time">08:00</div></div></div>
+        <div id="clock" ${tipAttr(t('ui.time'), t('ui.time.tip'))}>${icon('day', 22)}<div><div class="cap" data-el="day"></div><div class="time" data-el="time">08:00</div></div></div>
         <div class="seg">
-          <button class="ibtn" data-speed="0" ${tipAttr('Pause', 'Stop time. You can still look around.', 'Space')}>${icon('pause')}</button>
-          <button class="ibtn" data-speed="1" ${tipAttr('Normal speed', '', '1')}>${icon('speed1')}</button>
-          <button class="ibtn" data-speed="2" ${tipAttr('Fast', 'Twice as fast.', '2')}>${icon('speed2')}</button>
-          <button class="ibtn" data-speed="4" ${tipAttr('Very fast', 'Four times as fast.', '3')}>${icon('speed4')}</button>
+          <button class="ibtn" data-speed="0" ${tipAttr(t('ui.pause'), t('ui.pause.tip'), 'Space')}>${icon('pause')}</button>
+          <button class="ibtn" data-speed="1" ${tipAttr(t('ui.speed1'), '', '1')}>${icon('speed1')}</button>
+          <button class="ibtn" data-speed="2" ${tipAttr(t('ui.speed2'), t('ui.speed2.tip'), '2')}>${icon('speed2')}</button>
+          <button class="ibtn" data-speed="4" ${tipAttr(t('ui.speed4'), t('ui.speed4.tip'), '3')}>${icon('speed4')}</button>
         </div>
       </div>
       <div class="cluster" data-el="resources">
-        <div class="res" id="morale" data-el="morale" ${tipAttr('Morale', 'Rises by the fire and in shelters. Falls with hunger, tiredness and creatures. At zero the expedition is lost.')}>${icon('morale', 24)}<div class="col"><span class="cap">Morale <b data-el="morale-num" style="color:var(--text)">72</b></span><div class="meter"><i data-el="morale-bar"></i></div></div></div>
-        <div class="res" data-el="people" ${tipAttr('People', 'Everyone in the squad. Rescue survivors to grow it.')}>${icon('people', 24)}<div class="col"><span class="num" data-el="people-num">5</span><span class="cap">People</span></div></div>
+        <div class="res" id="morale" data-el="morale" ${tipAttr(t('ui.morale'), t('ui.morale.tip'))}>${icon('morale', 24)}<div class="col"><span class="cap">${t('ui.morale')} <b data-el="morale-num" style="color:var(--text)">72</b></span><div class="meter"><i data-el="morale-bar"></i></div></div></div>
+        <div class="res" data-el="people" ${tipAttr(t('ui.people'), t('ui.people.tip'))}>${icon('people', 24)}<div class="col"><span class="num" data-el="people-num">5</span><span class="cap">${t('ui.people')}</span></div></div>
         <div class="sep"></div>
-        ${[['rations', 'Eaten when someone gets hungry. Found in ration crates.'], ['wood', 'From furniture. For barricades and shelters.'], ['metal', 'From furniture and equipment. Used in every structure.'],
-          ['plastic', 'From plastic blocks.'], ['parts', 'From equipment. For the noise jammer.']].map(([k, body]) =>
-          `<div class="res" data-res="${k}" ${tipAttr(RESOURCE_LABEL[k], body)}>${icon(RESOURCE_ICON[k], 24)}<div class="col"><span class="num">0</span><span class="cap">${RESOURCE_LABEL[k]}</span></div></div>`).join('')}
+        <div class="res" id="food" data-el="food" ${tipAttr(t('res.rations'), t('res.rations.tip') + ' ' + t('ui.food.tip'))}>${icon('rations', 26)}<div class="col"><span class="num" data-el="food-num">0</span><span class="sub" data-el="food-days"></span></div></div>
+        ${['wood', 'metal', 'plastic', 'parts'].map(k =>
+          `<div class="res" data-res="${k}" ${tipAttr(t('res.' + k), t('res.' + k + '.tip'))}>${icon(RESOURCE_ICON[k], 24)}<div class="col"><span class="num">0</span><span class="cap">${t('res.' + k)}</span></div></div>`).join('')}
       </div>
       <div class="cluster">
-        <button class="ibtn" data-act="center-base" ${tipAttr('Back to the squad', 'Centre the view on the camp, or on the squad before there is one.', 'H')}>${icon('camp')}</button>
-        <button class="ibtn" data-act="overview" ${tipAttr('Map', 'See the whole Complex from above.', 'M')}>${icon('map')}</button>
+        <button class="ibtn" data-act="center-base" ${tipAttr(t('ui.home'), t('ui.home.tip'), 'H')}>${icon('camp')}</button>
+        <button class="ibtn" data-act="overview" ${tipAttr(t('ui.map'), t('ui.map.tip'), 'M')}>${icon('map')}</button>
         <div class="seg">
-          <button class="ibtn" data-act="zoom-out" ${tipAttr('Zoom out', 'Or pinch on the trackpad.', '−')}>${icon('zoomOut')}</button>
-          <button class="ibtn" data-act="zoom-in" ${tipAttr('Zoom in', 'Or pinch on the trackpad.', '+')}>${icon('zoomIn')}</button>
+          <button class="ibtn" data-act="zoom-out" ${tipAttr(t('ui.zoomOut'), t('ui.zoom.tip'), '−')}>${icon('zoomOut')}</button>
+          <button class="ibtn" data-act="zoom-in" ${tipAttr(t('ui.zoomIn'), t('ui.zoom.tip'), '+')}>${icon('zoomIn')}</button>
         </div>
-        <button class="ibtn" data-act="mute" data-el="mute" ${tipAttr('Sound', 'Turn all sound on or off.')}>${icon('sound')}</button>
+        <button class="ibtn" data-act="mute" data-el="mute" ${tipAttr(t('ui.sound'), t('ui.sound.tip'))}>${icon('sound')}</button>
       </div>
     </div>
 
     <div id="objective" class="panel" data-el="objective"></div>
     <div id="feed" data-el="feed"></div>
     <div id="fps" data-el="fps"></div>
+    <div id="toasts" data-el="toasts"></div>
+    <div id="subtitle" data-el="subtitle"></div>
+    <div id="tag" data-el="tag"></div>
 
     <div id="left">
       <div id="roster" data-el="roster"></div>
@@ -290,46 +451,57 @@ export function createUI(sim, handlers, { settings = { ...DEFAULT_SETTINGS }, so
     </div>
 
     <div id="dock">
-      <div id="stash" class="panel" data-el="stash" style="display:none"></div>
-      <div id="commands" class="panel" data-el="commands" style="display:none">
-        <div class="group"><span class="cap" data-el="orders-cap">Orders</span><div class="row">
-          ${ORDERS.map(o => `<button class="cmd ${o.id === 'defend' ? 'danger' : ''}" data-cmd="${o.id}">${icon(o.icon, 34)}<span class="lbl">${o.label}</span><span class="key">${o.key}</span></button>`).join('')}
-        </div></div>
+      <div id="build" class="panel" data-el="build"></div>
+      <div id="placing" class="panel" data-el="placing"></div>
+      <div id="camp" class="panel" data-el="camp" style="display:none">
+        <div class="col"><span class="cap">${t('camp.now')}</span><div class="now" data-el="now"></div><span class="cap" data-el="stash" ${tipAttr(t('camp.stash', { n: '' }).replace(/[:\s]+$/, ''), t('camp.stash.tip'))}></span></div>
         <div class="gsep"></div>
-        <div class="group"><span class="cap">Build</span><div class="row">
-          ${RECIPES.map(r => `<button class="cmd build" data-craft="${r.kind}">${icon(r.kind, 30)}<span class="lbl">${esc(r.label.replace('Camp ', '').replace('Barricade Wall', 'Barricade').replace('Noise ', ''))}</span><span data-cost="${r.kind}"></span><span class="key">${BUILD_KEYS[r.kind] ?? ''}</span></button>`).join('')}
-        </div></div>
+        <div class="col"><span class="cap" ${tipAttr(t('camp.priorities'), t('camp.priorities.tip'))}>${t('camp.priorities')}</span><div class="prio" data-el="prio"></div></div>
+        <div class="col" style="justify-content:space-between">
+          <div class="presets" data-el="presets">${['balanced', 'food', 'build'].map(p => `<button class="sbtn" data-preset="${p}" ${tipAttr(t('preset.' + p), t('preset.' + p + '.tip'))}>${t('preset.' + p)}</button>`).join('')}</div>
+          <div><span class="cap" ${tipAttr(t('camp.range'), t('camp.range.tip'))}>${t('camp.range')}</span>
+            <div class="opts sm" data-el="range" style="margin-top:5px">${Object.entries(WORK_RANGES).map(([k, v]) => `<button class="opt" data-range="${k}" ${tipAttr(t('range.' + k), t('range.' + k + '.tip', { n: v }))}>${t('range.' + k)}</button>`).join('')}</div></div>
+        </div>
+        <div class="gsep"></div>
+        <button class="bigbtn" data-act="build" data-el="buildbtn" ${tipAttr(t('build.open'), t('build.open.tip'), 'B')}>${icon('build', 30)}<span>${t('build.open')}</span><kbd>B</kbd></button>
       </div>
     </div>
+    <div id="bpop" class="panel" data-el="bpop"></div>
 
     <div id="tip"></div>
     <div id="wtip"></div>
 
     <div id="menu">
       <div class="side">
-        <div><div class="title">BACKPUNK</div><div class="subtitle" data-el="menu-sub">The Complex</div></div>
+        <div><div class="title">BACKPUNK</div><div class="subtitle" data-el="menu-sub"></div></div>
         <div class="mlist" data-el="menu-list"></div>
         <div id="settings" data-el="settings"></div>
         <div class="mfoot" data-el="menu-foot"></div>
       </div>
     </div>
-    <div id="loading"><div style="text-align:center"><div class="title">BACKPUNK</div><div class="bar"><i></i></div></div></div>
+    <div id="loading" class="${loadedOnce ? 'done' : ''}"><div style="text-align:center"><div class="title">BACKPUNK</div><div class="bar"><i></i></div></div></div>
   `
-  document.body.append(root)
-
-  const q = name => root.querySelector(`[data-el="${name}"]`)
-  const els = {
-    clock: root.querySelector('#clock'), day: q('day'), time: q('time'), moraleNum: q('morale-num'), moraleBar: q('morale-bar'), morale: q('morale'),
-    peopleNum: q('people-num'), objective: q('objective'), feed: q('feed'), fps: q('fps'), roster: q('roster'), card: q('card'),
-    stash: q('stash'), commands: q('commands'), ordersCap: q('orders-cap'), tip: root.querySelector('#tip'), wtip: root.querySelector('#wtip'),
-    menu: root.querySelector('#menu'), menuList: q('menu-list'), menuSub: q('menu-sub'), menuFoot: q('menu-foot'), settings: q('settings'),
-    loading: root.querySelector('#loading'), mute: q('mute'),
-    speedBtns: [...root.querySelectorAll('[data-speed]')],
-    res: Object.fromEntries([...root.querySelectorAll('[data-res]')].map(el => [el.dataset.res, el])),
-    cmd: Object.fromEntries([...root.querySelectorAll('[data-cmd]')].map(el => [el.dataset.cmd, el])),
-    craft: Object.fromEntries([...root.querySelectorAll('[data-craft]')].map(el => [el.dataset.craft, el])),
-    cost: Object.fromEntries([...root.querySelectorAll('[data-cost]')].map(el => [el.dataset.cost, el]))
+    const q = name => root.querySelector(`[data-el="${name}"]`)
+    els = {
+      clock: root.querySelector('#clock'), day: q('day'), time: q('time'), moraleNum: q('morale-num'), moraleBar: q('morale-bar'), morale: q('morale'),
+      peopleNum: q('people-num'), food: q('food'), foodNum: q('food-num'), foodDays: q('food-days'),
+      objective: q('objective'), feed: q('feed'), fps: q('fps'), toasts: q('toasts'), subtitle: q('subtitle'), tag: q('tag'),
+      roster: q('roster'), card: q('card'), camp: q('camp'), now: q('now'), stash: q('stash'), prio: q('prio'), presets: q('presets'), range: q('range'),
+      build: q('build'), placing: q('placing'), bpop: q('bpop'), buildBtn: q('buildbtn'),
+      tip: root.querySelector('#tip'), wtip: root.querySelector('#wtip'),
+      menu: root.querySelector('#menu'), menuList: q('menu-list'), menuSub: q('menu-sub'), menuFoot: q('menu-foot'), settings: q('settings'),
+      loading: root.querySelector('#loading'), mute: q('mute'),
+      speedBtns: [...root.querySelectorAll('[data-speed]')],
+      res: Object.fromEntries([...root.querySelectorAll('[data-res]')].map(el => [el.dataset.res, el]))
+    }
+    for (const k of Object.keys(sig)) delete sig[k]
+    for (const k of Object.keys(lastRes)) delete lastRes[k]
+    toastList.length = 0
   }
+  let loadedOnce = false
+  const lastRes = {}
+  const toastList = []
+  buildDom()
 
   // ---- Tooltips for interface elements -------------------------------------------------------
   let tipTarget = null
@@ -338,12 +510,12 @@ export function createUI(sim, handlers, { settings = { ...DEFAULT_SETTINGS }, so
     const [title, body, key] = el.dataset.tip.split('|')
     const why = el.dataset.why
     els.tip.innerHTML = `<div class="tt"><span>${title}</span>${key ? `<kbd>${key}</kbd>` : ''}</div>${body ? `<div class="tb">${body}</div>` : ''}` +
-      (el.dataset.costHtml ? `<div class="tb">${el.dataset.costHtml}</div>` : '') + (why ? `<div class="tw">${icon('warn', 14)}${why}</div>` : '')
+      (why ? `<div class="tw">${icon('warn', 14)}${why}</div>` : '')
     els.tip.style.display = 'block'
-    const r = el.getBoundingClientRect(), t = els.tip.getBoundingClientRect()
+    const r = el.getBoundingClientRect(), tr = els.tip.getBoundingClientRect()
     const below = r.top < innerHeight / 2
-    els.tip.style.left = Math.round(Math.min(innerWidth - t.width - 8, Math.max(8, r.left + r.width / 2 - t.width / 2))) + 'px'
-    els.tip.style.top = Math.round(below ? r.bottom + 8 : r.top - t.height - 8) + 'px'
+    els.tip.style.left = Math.round(Math.min(innerWidth - tr.width - 8, Math.max(8, r.left + r.width / 2 - tr.width / 2))) + 'px'
+    els.tip.style.top = Math.round(below ? r.bottom + 8 : r.top - tr.height - 8) + 'px'
   }
   function hideTip() { tipTarget = null; els.tip.style.display = 'none' }
   root.addEventListener('pointerover', e => {
@@ -357,15 +529,22 @@ export function createUI(sim, handlers, { settings = { ...DEFAULT_SETTINGS }, so
   root.addEventListener('click', e => {
     const b = e.target.closest('button, [data-unit-id]')
     if (!b) return
-    if (b.classList.contains('off') || b.classList.contains('busy')) { sound?.ui('deny'); return }
-    if (b.dataset.speed !== undefined) { const v = Number(b.dataset.speed); sound?.ui(v === 0 ? 'pause' : 'speed'); sim.setSpeed(v); return }
-    if (b.dataset.act) { sound?.ui('click'); handlers.onAction(b.dataset.act); return }
-    if (b.dataset.cmd) { sound?.ui('confirm'); handlers.onCommand(b.dataset.cmd); return }
-    if (b.dataset.dismantle) { sound?.ui('confirm'); handlers.onDismantle(Number(b.dataset.dismantle)); return }
-    if (b.dataset.craft) { sound?.ui('confirm'); handlers.onCraft(b.dataset.craft); return }
-    if (b.dataset.unitId) { sound?.ui('select'); handlers.onSelectUnit(b.dataset.unitId, false); return }
-    if (b.dataset.menu) { sound?.ui(b.dataset.menu === 'settings' || b.dataset.menu === 'back' ? 'open' : 'start'); onMenu(b.dataset.menu); return }
-    if (b.dataset.opt) { sound?.ui('click'); setSetting(b.dataset.opt, JSON.parse(b.dataset.val)); return }
+    const d = b.dataset
+    if (b.classList.contains('off')) { sound?.ui('deny'); return }
+    if (d.speed !== undefined) { const v = Number(d.speed); sound?.ui(v === 0 ? 'pause' : 'speed'); sim.setSpeed(v); return }
+    if (d.act) { sound?.ui('click'); handlers.onAction(d.act, d); return }
+    if (d.order) { handlers.onOrder(d.order); return }
+    if (d.skill) { sound?.ui('confirm'); handlers.onSkill(d.skill); return }
+    if (d.prio) { sound?.ui('click'); const cur = sim.state.priorities[d.prio], lv = Number(d.lv); sim.setPriority(d.prio, cur === lv ? lv - 1 : lv); return }
+    if (d.preset) { sound?.ui('click'); sim.setPreset(d.preset); return }
+    if (d.range) { sound?.ui('click'); sim.setRange(d.range); return }
+    if (d.cat) { sound?.ui('click'); buildCat = d.cat; sig.build = null; return }
+    if (d.place) { sound?.ui('confirm'); handlers.onPlace(d.place); return }
+    if (d.remove) { sound?.ui('confirm'); handlers.onRemoveBuilding(Number(d.remove)); return }
+    if (d.unitId) { sound?.ui('select'); handlers.onSelectUnit(d.unitId, false); return }
+    if (d.menu) { sound?.ui(d.menu === 'settings' || d.menu === 'back' ? 'open' : 'start'); onMenu(d.menu); return }
+    if (d.opt) { sound?.ui('click'); setSetting(d.opt, JSON.parse(d.val)); return }
+    if (d.lang) { sound?.ui('click'); setLang(d.lang); return }
   })
   root.addEventListener('dblclick', e => {
     const chip = e.target.closest('[data-unit-id]')
@@ -377,6 +556,16 @@ export function createUI(sim, handlers, { settings = { ...DEFAULT_SETTINGS }, so
   })
   root.addEventListener('change', e => { if (e.target.closest('input[data-set]')) sound?.ui('click') })
 
+  // Language: rebuild everything, keep the menu where it was.
+  onLang(() => {
+    const m = menuState, inSettings = els.menu.classList.contains('settings')
+    buildDom()
+    document.title = t('title.doc')
+    if (m) { showMenu(m); if (inSettings) els.menu.classList.add('settings') }
+    else root.classList.remove('hidden')
+  })
+  document.title = t('title.doc')
+
   // ---- Menu and settings ----------------------------------------------------------------------
   let menuState = null // {mode:'boot'|'pause'|'over', save, summary}
   function menuButton(id, ic, label, sub, off = false) {
@@ -384,15 +573,15 @@ export function createUI(sim, handlers, { settings = { ...DEFAULT_SETTINGS }, so
   }
   function renderMenu() {
     const m = menuState
-    const saveLine = m.save ? `Day ${m.save.day} · ${m.save.time} · ${m.save.people} people` : 'No saved expedition yet'
+    const saveLine = m.save ? t('menu.save', { day: m.save.day, time: m.save.time, n: m.save.people }) : t('menu.noSave')
     let list = ''
-    if (m.mode === 'pause') list += menuButton('resume', 'resume', 'Resume', 'Back to the expedition')
-    if (m.mode === 'boot') list += menuButton('continue', 'resume', 'Continue', saveLine, !m.save)
-    list += menuButton('new', 'newGame', 'New game', m.mode === 'pause' ? 'Abandon this expedition and enter a new Complex' : 'Enter a new part of the Complex')
-    list += menuButton('settings', 'settings', 'Settings', 'Sound, graphics, controls')
+    if (m.mode === 'pause') list += menuButton('resume', 'resume', t('menu.resume'), t('menu.resume.sub'))
+    if (m.mode === 'boot') list += menuButton('continue', 'resume', t('menu.continue'), saveLine, !m.save)
+    list += menuButton('new', 'newGame', t('menu.new'), m.mode === 'pause' ? t('menu.new.subPause') : t('menu.new.sub'))
+    list += menuButton('settings', 'settings', t('menu.settings'), t('menu.settings.sub'))
     els.menuList.innerHTML = list
-    els.menuSub.textContent = m.mode === 'over' ? 'Expedition lost' : m.mode === 'pause' ? 'Paused' : 'The Complex'
-    els.menuFoot.textContent = m.mode === 'over' ? m.summary : m.mode === 'pause' ? 'Progress is saved automatically.' : 'Lead five people in hazmat suits. Find a room, light a fire, keep them fed, rested and together.'
+    els.menuSub.textContent = t('menu.sub.' + m.mode)
+    els.menuFoot.textContent = m.mode === 'over' ? (m.summaryParams ? t('menu.over', m.summaryParams) : m.summary) : t('menu.foot.' + (m.mode === 'pause' ? 'pause' : 'boot'))
     renderSettings()
   }
   function renderSettings() {
@@ -401,24 +590,28 @@ export function createUI(sim, handlers, { settings = { ...DEFAULT_SETTINGS }, so
     const opts = (key, ic, label, choices) => `<div class="srow wide">${icon(ic, 20)}<span>${label}</span><div class="opts">${choices.map(([v, l]) =>
       `<button class="opt ${s[key] === v ? 'on' : ''}" data-opt="${key}" data-val='${JSON.stringify(v)}'>${l}</button>`).join('')}</div></div>`
     els.settings.innerHTML = `
-      <span class="cap">Sound</span>
-      ${slider('master', 'sound', 'Overall')}${slider('ambience', 'traitSight', 'Ambience')}${slider('effects', 'move', 'Effects')}${slider('interface', 'mouse', 'Interface')}
-      <span class="cap" style="margin-top:6px">Graphics</span>
-      ${opts('resolution', 'zoomIn', 'Resolution', [['low', 'Low'], ['balanced', 'Medium'], ['full', 'Full']])}
-      ${opts('bloom', 'day', 'Light glow', [[false, 'Off'], [true, 'On']])}
-      ${opts('grain', 'idle', 'Film grain', [[false, 'Off'], [true, 'On']])}
-      ${opts('fpsCap', 'speed1', 'Frame rate', [[30, '30'], [60, '60']])}
-      ${opts('showFps', 'clock', 'FPS counter', [[false, 'Off'], [true, 'On']])}
-      <span class="cap" style="margin-top:6px">Controls</span>
+      <div class="srow wide">${icon('globe', 20)}<span>${t('set.language')}</span><div class="opts">${LANGS.map(l =>
+        `<button class="opt ${getLang() === l ? 'on' : ''}" data-lang="${l}">${l === 'en' ? 'English' : 'Русский'}</button>`).join('')}</div></div>
+      <span class="cap" style="margin-top:6px">${t('set.sound')}</span>
+      ${slider('master', 'sound', t('set.overall'))}${slider('ambience', 'traitSight', t('set.ambience'))}${slider('effects', 'move', t('set.effects'))}${slider('interface', 'mouse', t('set.interface'))}
+      <span class="cap" style="margin-top:6px">${t('set.graphics')}</span>
+      ${opts('resolution', 'zoomIn', t('set.resolution'), [['low', t('set.low')], ['balanced', t('set.medium')], ['full', t('set.full')]])}
+      ${opts('bloom', 'day', t('set.bloom'), [[false, t('set.off')], [true, t('set.on')]])}
+      ${opts('grain', 'idle', t('set.grain'), [[false, t('set.off')], [true, t('set.on')]])}
+      ${opts('fpsCap', 'speed1', t('set.fpsCap'), [[30, '30'], [60, '60']])}
+      ${opts('showFps', 'clock', t('set.fps'), [[false, t('set.off')], [true, t('set.on')]])}
+      <span class="cap" style="margin-top:6px">${t('set.controls')}</span>
       <div class="keys">
-        <kbd>Click</kbd><span>Select a person, or send them to a spot, item, survivor or creature</span>
-        <kbd>Two fingers</kbd><span>Move the view (or W A S D, or right-drag)</span>
-        <kbd>Pinch</kbd><span>Zoom (or + and −, or the mouse wheel)</span>
-        <kbd>H</kbd><span>Back to the squad</span>
-        <kbd>Tab</kbd><span>Next person</span>
-        <kbd>Space</kbd><span>Pause · <b>1 2 3</b> speed · <b>M</b> map</span>
+        <kbd>${t('kbd.click')}</kbd><span>${t('keys.click')}</span>
+        <kbd>${t('kbd.pan')}</kbd><span>${t('keys.pan')}</span>
+        <kbd>${t('kbd.zoom')}</kbd><span>${t('keys.zoom')}</span>
+        <kbd>B</kbd><span>${t('keys.build')}</span>
+        <kbd>Q E F T G</kbd><span>${t('keys.orders')}</span>
+        <kbd>H</kbd><span>${t('keys.home')}</span>
+        <kbd>Tab</kbd><span>${t('keys.tab')}</span>
+        <kbd>Space</kbd><span>${t('keys.space')}</span>
       </div>
-      <button class="mbtn" data-menu="back" style="grid-template-columns:30px 1fr;margin-top:6px">${icon('check', 24)}<span class="ml" style="grid-row:span 2">Done</span></button>`
+      <button class="mbtn" data-menu="back" style="grid-template-columns:30px 1fr;margin-top:6px">${icon('check', 24)}<span class="ml" style="grid-row:span 2">${t('set.done')}</span></button>`
   }
   function setSetting(key, value, rerender = true) {
     settings[key] = value
@@ -445,38 +638,111 @@ export function createUI(sim, handlers, { settings = { ...DEFAULT_SETTINGS }, so
     root.classList.remove('hidden')
   }
 
-  // ---- Per-frame update -----------------------------------------------------------------------
-  const sig = {}
-  const changed = (key, value) => { if (sig[key] === value) return false; sig[key] = value; return true }
-  const lastRes = {}
-  let slowTimer = 0
-  const avail = { scavenge: true, food: true, rescue: true }
+  // ---- Notifications and radio --------------------------------------------------------------
+  function notify(n) {
+    const radio = Boolean(n.radioFrom)
+    const el = document.createElement('div')
+    el.className = `toast ${n.tone ?? ''} ${radio ? 'radio' : ''} ${n.weak ? 'weak' : ''}`
+    const head = radio ? `<span class="tr">${icon('signal', 12)}${esc(t('note.radio', { who: n.radioFrom }))}${n.weak ? ' · ' + esc(t('note.weak')) : ''}<span class="bars"><i></i><i></i><i></i><i></i></span></span>` : ''
+    el.innerHTML = `${icon(radio ? 'radio' : (n.icon ?? 'info'), 22)}${head}<span class="tl">${esc(t(n.key, n.params))}</span>`
+    if (!radio) el.style.gridTemplateRows = 'auto'
+    els.toasts.prepend(el)
+    toastList.unshift({ el, life: radio ? 7.5 : 6 })
+    while (toastList.length > 4) toastList.pop().el.remove()
+  }
+  let sub = null
+  function radio(r) {
+    const text = t('radio.' + r.line, r.params)
+    sub = { who: r.name, text, weak: r.weak, shown: 0, life: 2.2 + text.length * 0.055, seed: Math.floor(Math.random() * 1000) }
+  }
 
-  function objectiveFor(s, unit) {
-    if (s.phase === 'choose-base') return ['site', 'Choose a room for the camp: click one of the marked sites.']
-    if (s.phase === 'founding') return ['flag', 'The squad is running to the site to plant the flag and light a fire.']
-    if (s.creatures.length > 0) return ['creature', 'A creature is coming for the camp. Send people to defend, or let barricades take the hits.', true]
-    if (s.stats.itemsCollected === 0) return ['scavenge', unit ? `Send ${unit.name} to scavenge: use the button below or click any item in the Complex.` : 'Select a person, then send them to scavenge.']
-    if (s.stockpile.items.length > 0 && s.stats.itemsDismantled === 0) return ['dismantle', 'Something is in the stash. Click it above the orders to break it down into materials.']
-    if (s.stats.structuresBuilt === 0) return ['build', 'Gather enough materials, then build a barricade, a shelter or a jammer.']
-    if (s.stockpile.rations <= 1) return ['food', 'Rations are almost gone. Send someone on a food run.', true]
+  // ---- Per-frame update -----------------------------------------------------------------------
+  let slowTimer = 0
+  let buildCat = 'defense'
+  const avail = { search: true, rescue: false }
+
+  function objectiveFor(s) {
+    if (s.phase === 'choose-base') return ['site', t('obj.choose')]
+    if (s.phase === 'founding') return ['flag', t('obj.founding')]
+    if (s.creatures.some(c => c.state === 'attack')) return ['creature', t('obj.creature'), true]
+    if (s.threat.warned && !s.creatures.length) return ['creature', t('obj.warning'), true]
+    if (s.creatures.length) return ['creature', t('obj.warning'), true]
+    if (s.phase === 'active' && s.stockpile.rations < s.squad.length && sim.daysOfFood() < 1) return ['food', t('obj.food'), true]
+    if (s.phase === 'active' && s.structures.length === 0 && s.gameTime > 9 * 60 + 30) return ['build', t('obj.build')]
     return null
   }
 
-  function setCmd(el, { on = false, off = false, why = '', title, body, key, costHtml: ch = '' }) {
+  function setBtn(el, { on = false, off = false, why = '', title, body, key = '' }) {
     el.classList.toggle('on', on && !off)
     el.classList.toggle('off', off)
-    const tip = `${title}|${body}|${key}`
+    const tip = `${esc(title)}|${esc(body)}|${key}`
     if (el.dataset.tip !== tip) el.dataset.tip = tip
     if ((el.dataset.why ?? '') !== (off ? why : '')) { if (off && why) el.dataset.why = why; else delete el.dataset.why }
-    if ((el.dataset.costHtml ?? '') !== ch) { if (ch) el.dataset.costHtml = ch; else delete el.dataset.costHtml }
-    if (tipTarget === el && changed('tip:' + el.dataset.cmd + el.dataset.craft, tip + off + why)) showTip(el)
+    if (tipTarget === el && changed('tip:' + (el.dataset.order ?? el.dataset.place), tip + off + why)) showTip(el)
+  }
+
+  function orderState(o, unit, s) {
+    if (!unit) return { why: t('order.why.select') }
+    const task = unit.task?.type
+    const ordered = unit.mode === 'order'
+    let why = '', on = false
+    if (o.id === 'food') { on = ordered && task === 'haul' && (s.items[unit.task.itemIndex]?.food || unit.carryItem?.food); if (s.stockpile.rations >= sim.foodCap()) why = t('order.why.noFood') }
+    if (o.id === 'search') { on = ordered && task === 'search'; if (!avail.search) why = t('order.why.noRooms') }
+    if (o.id === 'rescue') { on = ordered && task === 'rescue'; if (!avail.rescue) why = t('order.why.noSurvivor') }
+    if (o.id === 'rest') on = ordered && task === 'rest'
+    if (o.id === 'defend') { on = task === 'defend'; if (!s.creatures.length) why = t('order.why.noCreature') }
+    if (o.id === 'auto' && !ordered) why = t('order.why.auto')
+    if (!why && unit.carryItem && ['food', 'search', 'rescue'].includes(o.id)) why = t('order.why.carrying', { who: unit.name })
+    return { why, on }
+  }
+
+  function renderCard(unit, s) {
+    const act = describeActivity(unit, sim, world)
+    const h = Math.round(unit.hunger), tr = Math.round(unit.tiredness)
+    const need = XP_PER_LEVEL(unit.level)
+    const cardSig = [getLang(), unit.id, h, tr, act.text, unit.mode, unit.level, unit.points, Math.round(unit.xp / need * 20), JSON.stringify(unit.skills), unit.far].join('|')
+    if (!changed('card', cardSig)) return
+    els.card.className = 'panel'
+    els.card.innerHTML = `
+      <div class="portrait" style="background:${unit.suitColor ?? '#e6be32'}">${esc(tName(unit.name)[0])}</div>
+      <div><div class="name">${esc(tName(unit.name))}</div>
+        <span class="trait" ${tipAttr(t('trait.' + unit.trait), traitText(unit))}>${icon(traitIcon(unit), 15)}${esc(t('trait.' + unit.trait))}</span><span class="mode ${unit.mode}" ${tipAttr(t('card.' + unit.mode), t('card.' + unit.mode + '.tip'))}>${icon(unit.mode === 'auto' ? 'camp' : 'flag', 13)}${t('card.' + unit.mode)}</span></div>
+      <button class="ibtn locate" data-act="locate-unit" ${tipAttr(t('card.find'), t('card.find.tip', { who: unit.name }))}>${icon('locate', 18)}</button>
+      <div class="lvl" ${tipAttr(t('card.level', { n: unit.level }), t('card.xp.tip'))}><span class="cap">${t('card.level', { n: unit.level })}</span><div class="xp"><i style="width:${Math.min(100, unit.xp / need * 100).toFixed(0)}%"></i></div>${unit.points ? `<span class="pts">${t('card.points', { n: unit.points })}</span>` : '<span></span>'}</div>
+      <div class="rows">
+        <div class="stat ${h > 70 ? 'bad' : ''}" ${tipAttr(t('card.hunger'), t('card.hunger.tip'))}>${icon('hunger', 20)}<span class="cap">${t('card.hunger')}</span><div class="bar"><i style="width:${Math.max(3, h)}%;background:${hungerColor(h)}"></i></div><span class="word">${t('hunger.' + level4(h, 45, 70, 85))}</span></div>
+        <div class="stat ${tr > 75 ? 'bad' : ''}" ${tipAttr(t('card.tired'), t('card.tired.tip'))}>${icon('tired', 20)}<span class="cap">${t('card.tired')}</span><div class="bar"><i style="width:${Math.max(3, tr)}%;background:${tiredColor(tr)}"></i></div><span class="word">${t('tired.' + level4(tr, 45, 75, 85))}</span></div>
+      </div>
+      <div class="skills">${SKILLS.map(k => {
+        const v = unit.skills[k] ?? 0
+        const tipN = Math.round(SKILL_EFFECT[k] * 100 * Math.max(1, v))
+        return `<div class="skill ${v ? 'has' : ''}" ${tipAttr(t('skill.' + k), t('skill.' + k + '.tip', { n: tipN }))}>${icon(SKILL_ICON[k], 16)}<span>${t('skill.' + k)}</span><span class="pips">${[1, 2, 3].map(i => `<i class="${v >= i ? 'on' : ''}"></i>`).join('')}</span>${unit.points > 0 && v < SKILL_MAX ? `<button class="add" data-skill="${k}" ${tipAttr(t('skill.add', { skill: k }), t('skill.' + k + '.tip', { n: Math.round(SKILL_EFFECT[k] * 100 * (v + 1)) }))}>${icon('plus', 14)}</button>` : '<span></span>'}</div>`
+      }).join('')}</div>
+      <div class="activity">${icon(act.icon, 20)}<span>${esc(act.text)}</span>${unit.far ? `<span class="cap" style="margin-left:auto;color:var(--blue)">${t('act.far')}</span>` : ''}</div>
+      <div class="orders">${ORDERS.map(o => `<button class="ord ${o.id === 'defend' ? 'danger' : ''}" data-order="${o.id}">${icon(o.icon, 20)}<span>${t('order.' + o.id)}</span><kbd>${o.key}</kbd></button>`).join('')}</div>`
+    els.orderBtns = Object.fromEntries([...els.card.querySelectorAll('[data-order]')].map(b => [b.dataset.order, b]))
+    if (tipTarget && !root.contains(tipTarget)) hideTip()
+  }
+
+  function renderBuildMenu(s, stock) {
+    const sigB = [getLang(), buildCat, Object.values(stock).join(','), s.structures.filter(x => buildingDef(x.kind).unique).map(x => x.kind).join(',')].join('|')
+    if (!changed('build', sigB)) return
+    const list = BUILDINGS.filter(b => b.cat === buildCat)
+    els.build.innerHTML = `<div class="tabs">${BUILD_CATEGORIES.map(c => `<button class="tab ${c === buildCat ? 'on' : ''}" data-cat="${c}">${icon(CAT_ICON[c], 16)}${t('cat.' + c)}</button>`).join('')}
+      <span style="margin-left:auto" class="cap">${t('build.title')}</span><button class="ibtn" style="width:28px;height:28px" data-act="build">${icon('close', 16)}</button></div>
+      <div class="bcards">${list.map(b => {
+        const taken = b.unique && s.structures.some(x => x.kind === b.kind)
+        const why = taken ? t('reason.unique') : !sim.canAfford(b.cost) ? t('reason.cost') : ''
+        const tag = b.unique ? t('build.unique') : b.defense ? t('build.hp', { n: b.hp }) : ''
+        return `<button class="bcard ${why ? 'off' : ''}" data-place="${b.kind}">${icon(b.kind, 34)}<span class="bn">${t('b.' + b.kind)}</span>
+          <span class="brow">${costHtml(b.cost, stock, 13)}${tag ? `<em>${tag}</em>` : ''}</span><span class="bd">${esc(buildingDesc(b))}</span>${taken ? `<span class="why">${why}</span>` : ''}</button>`
+      }).join('')}</div>`
   }
 
   function update(uiState, { dt = 0.016, stats = null, muted = false } = {}) {
     const s = sim.state
     const clock = formatClock(s.gameTime)
-    if (changed('day', clock.day)) els.day.textContent = 'Day ' + clock.day
+    if (changed('day', clock.day)) els.day.textContent = t('ui.day', { n: clock.day })
     if (changed('time', clock.hh + clock.mm)) els.time.textContent = `${clock.hh}:${clock.mm}`
     if (changed('paused', s.paused)) els.clock.classList.toggle('paused', s.paused)
     for (const btn of els.speedBtns) {
@@ -493,6 +759,18 @@ export function createUI(sim, handlers, { settings = { ...DEFAULT_SETTINGS }, so
       els.morale.classList.toggle('low', morale < 35)
     }
     if (changed('people', s.squad.length)) els.peopleNum.textContent = s.squad.length
+
+    // Food: stock / room, and how many days it lasts.
+    const cap = sim.foodCap(), days = sim.daysOfFood()
+    const foodSig = `${s.stockpile.rations}/${cap}/${days.toFixed(1)}`
+    if (changed('food', foodSig)) {
+      els.foodNum.innerHTML = `${s.stockpile.rations}<small>/${cap}</small>`
+      els.foodDays.textContent = s.phase !== 'active' ? '' : days < 1 ? t('food.less') : t('food.days', { n: Math.floor(days) })
+      const low = s.phase === 'active' && days < 1.5
+      els.food.classList.toggle('low', low)
+      if (lastRes.rations !== undefined && s.stockpile.rations > lastRes.rations) { els.food.classList.remove('bump'); void els.food.offsetWidth; els.food.classList.add('bump') }
+      lastRes.rations = s.stockpile.rations
+    }
     const stock = { rations: s.stockpile.rations, ...s.stockpile.materials }
     for (const [k, el] of Object.entries(els.res)) {
       const v = stock[k] ?? 0
@@ -502,10 +780,9 @@ export function createUI(sim, handlers, { settings = { ...DEFAULT_SETTINGS }, so
       if (lastRes[k] !== undefined && v > lastRes[k]) { el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump') }
       lastRes[k] = v
     }
-    els.res.rations.classList.toggle('low', s.phase === 'active' && s.stockpile.rations <= 1)
 
     const unit = s.squad.find(u => u.id === uiState.selectedUnitId) ?? null
-    const obj = objectiveFor(s, unit)
+    const obj = objectiveFor(s)
     if (changed('obj', obj ? obj.join('|') : '')) {
       els.objective.style.display = obj ? 'flex' : 'none'
       if (obj) { els.objective.innerHTML = icon(obj[0], 22) + `<span>${esc(obj[1])}</span>`; els.objective.classList.toggle('danger', Boolean(obj[2])) }
@@ -513,94 +790,140 @@ export function createUI(sim, handlers, { settings = { ...DEFAULT_SETTINGS }, so
 
     const feed = s.log.slice(0, 4)
     if (changed('feed', feed.map(l => l.id).join(','))) {
-      els.feed.innerHTML = feed.map(l => `<div class="log ${l.tone}"><b>${esc(l.time.split('·')[1]?.trim() ?? '')}</b>${esc(l.text)}</div>`).join('')
-      els.feed.style.top = (obj ? 70 : 70) + 'px'
+      els.feed.innerHTML = feed.map(l => `<div class="log ${l.tone}"><b>${esc(formatClock(l.at).hh + ':' + formatClock(l.at).mm)}</b>${esc(t(l.key, l.params))}</div>`).join('')
     }
 
     if (stats && settings.showFps) {
       if (changed('fps', Math.round(stats.fps) + ':' + stats.calls)) els.fps.textContent = `${Math.round(stats.fps)} FPS · ${stats.calls} draws · ${(stats.triangles / 1e6).toFixed(2)} M tris`
     } else if (changed('fps', '')) els.fps.textContent = ''
+    els.toasts.style.top = (settings.showFps ? 88 : 70) + 'px'
+
+    // Toasts fade on real time; radio subtitles type out and fade.
+    for (let i = toastList.length - 1; i >= 0; i--) {
+      const n = toastList[i]
+      n.life -= dt
+      if (n.life < 0.5 && !n.el.classList.contains('out')) n.el.classList.add('out')
+      if (n.life <= 0) { n.el.remove(); toastList.splice(i, 1) }
+    }
+    if (sub) {
+      sub.shown += dt * 38
+      sub.life -= dt
+      const shown = sub.text.slice(0, Math.floor(sub.shown))
+      const text = sub.weak ? garble(shown, 0.3, sub.seed) : shown
+      if (changed('sub', sub.who + text)) {
+        const dockTop = root.querySelector('#dock').getBoundingClientRect().top
+        els.subtitle.style.bottom = Math.round(innerHeight - dockTop + 12) + 'px'
+        els.subtitle.style.display = 'block'
+        els.subtitle.classList.toggle('weak', Boolean(sub.weak))
+        els.subtitle.innerHTML = `<b>${icon('signal', 12).replace('class="ic ', 'style="display:inline;vertical-align:-1px;margin-right:4px" class="ic ')}${esc(tName(sub.who))}</b>${esc(text)}`
+      }
+      els.subtitle.style.opacity = Math.min(1, sub.life * 2)
+      if (sub.life <= 0) { sub = null; els.subtitle.style.display = 'none'; sig.sub = null }
+    }
 
     // Roster chips
-    const rosterSig = s.squad.map(u => [u.id, u.id === uiState.selectedUnitId, Math.round(u.hunger / 5), Math.round(u.tiredness / 5), describeActivity(u, s).icon].join(':')).join('|')
+    const rosterSig = getLang() + s.squad.map(u => [u.id, u.id === uiState.selectedUnitId, Math.round(u.hunger / 5), Math.round(u.tiredness / 5), sim.activityKind(u), u.far, u.points].join(':')).join('|')
     if (changed('roster', rosterSig)) {
       els.roster.innerHTML = s.squad.map(u => {
-        const act = describeActivity(u, s)
+        const act = describeActivity(u, sim, world)
         const bad = u.hunger > 70 ? 'hunger' : u.tiredness > 75 ? 'tired' : null
-        return `<button class="chip ${u.id === uiState.selectedUnitId ? 'sel' : ''}" data-unit-id="${u.id}" ${tipAttr(u.name, `${u.trait} · ${act.text}. Double-click to find.`)}>
+        return `<button class="chip ${u.id === uiState.selectedUnitId ? 'sel' : ''}" data-unit-id="${u.id}" ${tipAttr(tName(u.name), `${t('trait.' + u.trait)} · ${act.text}`)}>
           <span class="act">${icon(act.icon, 12)}</span>
-          <span class="face" style="background:${u.suitColor ?? '#e6be32'}">${esc(u.name[0])}</span>
+          <span class="face" style="background:${u.suitColor ?? '#e6be32'}">${esc(tName(u.name)[0])}</span>
           <span class="mini"><i><b style="width:${100 - Math.round(u.hunger)}%;background:${hungerColor(u.hunger)}"></b></i><i><b style="width:${100 - Math.round(u.tiredness)}%;background:${tiredColor(u.tiredness)}"></b></i></span>
-          ${bad ? `<span class="flag">${icon(bad, 12)}</span>` : ''}</button>`
+          ${bad ? `<span class="flag">${icon(bad, 12)}</span>` : ''}${u.far ? `<span class="far">${icon('signal', 11)}</span>` : ''}${u.points ? `<span class="pt">+</span>` : ''}</button>`
       }).join('')
     }
 
-    // Selected person card
-    if (!unit) {
-      if (changed('card', 'none')) { els.card.className = 'panel empty'; els.card.innerHTML = icon('people', 24) + '<span>Click a person to select them.</span>' }
-    } else {
-      const act = describeActivity(unit, s)
-      const cardSig = [unit.id, Math.round(unit.hunger), Math.round(unit.tiredness), act.text, unit.carryItem?.label].join('|')
-      if (changed('card', cardSig)) {
-        els.card.className = 'panel'
-        const h = Math.round(unit.hunger), t = Math.round(unit.tiredness)
-        els.card.innerHTML = `
-          <div class="portrait" style="background:${unit.suitColor ?? '#e6be32'}">${esc(unit.name[0])}</div>
-          <div><div class="name">${esc(unit.name)}</div>
-            <span class="trait" ${tipAttr(unit.trait, unit.traitDesc ?? '')}>${icon(traitIcon(unit), 15)}${esc(unit.trait)}</span></div>
-          <button class="ibtn locate" data-act="locate-unit" ${tipAttr('Find', `Centre the view on ${unit.name}.`)}>${icon('locate', 18)}</button>
-          <div class="rows">
-            <div class="stat ${h > 70 ? 'bad' : ''}" ${tipAttr('Hunger', 'People eat one ration from the stash when hungry. Without food, morale drops.')}>${icon('hunger', 20)}<span class="cap">Hunger</span><div class="bar"><i style="width:${Math.max(3, h)}%;background:${hungerColor(h)}"></i></div><span class="word">${hungerWord(h)}</span></div>
-            <div class="stat ${t > 75 ? 'bad' : ''}" ${tipAttr('Tiredness', 'Grows while working and running. Resting by the fire or in a shelter brings it down.')}>${icon('tired', 20)}<span class="cap">Tiredness</span><div class="bar"><i style="width:${Math.max(3, t)}%;background:${tiredColor(t)}"></i></div><span class="word">${tiredWord(t)}</span></div>
-          </div>
-          <div class="activity">${icon(act.icon, 20)}<span>${esc(act.text)}</span></div>`
-      }
-    }
-
-    // Commands
+    // Selected person card with orders
     const active = s.phase === 'active'
-    if (changed('dock', active)) els.commands.style.display = active ? 'flex' : 'none'
+    if (!unit) {
+      if (changed('card', 'none' + getLang())) { els.card.className = 'panel empty'; els.card.innerHTML = icon('people', 24) + `<span>${t('card.empty')}</span>`; els.orderBtns = null }
+    } else renderCard(unit, s)
     if (active) {
       slowTimer -= dt
       if (slowTimer <= 0) {
         slowTimer = 0.4
-        avail.scavenge = s.items.some(i => i.status === 'world')
-        avail.food = s.items.some(i => i.status === 'world' && i.category === 'food')
-        avail.rescue = s.survivors.some(v => v.status !== 'rescued')
+        avail.search = world.passages.some(p => p.kind !== 'crawl' && (s.exploredRooms.has(p.a) !== s.exploredRooms.has(p.b)))
+        avail.rescue = s.survivors.some(v => v.status === 'waiting' && (s.knownSurvivors.includes(v.index) || s.exploredRooms.has(v.room)))
       }
-      if (changed('ocap', unit?.name ?? '')) els.ordersCap.textContent = unit ? `Orders for ${unit.name}` : 'Orders'
-      const cur = activeOrder(unit)
-      const busyHands = Boolean(unit?.carryItem)
-      for (const o of ORDERS) {
-        let why = ''
-        if (!unit) why = 'Select a person first.'
-        else if (busyHands) why = `${unit.name} is carrying something. Wait until it is in the stash.`
-        else if (o.id === 'scavenge' && !avail.scavenge) why = 'Nothing left to take.'
-        else if (o.id === 'food' && !avail.food) why = 'No ration crates left.'
-        else if (o.id === 'rescue' && !avail.rescue) why = 'Everyone has been found.'
-        else if (o.id === 'defend' && s.creatures.length === 0) why = 'No creature near the camp.'
-        setCmd(els.cmd[o.id], { on: cur === o.id, off: Boolean(why), why, title: o.label, body: o.tip, key: o.key })
+    }
+    if (els.orderBtns) for (const o of ORDERS) {
+      const st = active ? orderState(o, unit, s) : { why: t('reason.notYet') }
+      setBtn(els.orderBtns[o.id], { on: st.on, off: Boolean(st.why), why: st.why, title: t('order.' + o.id), body: t('order.' + o.id + '.tip'), key: o.key })
+    }
+
+    // Camp panel: what people are doing, priorities, range, build
+    if (changed('camp', active)) els.camp.style.display = active ? 'flex' : 'none'
+    if (active) {
+      const summary = sim.campSummary()
+      const nothing = (summary.idle ?? 0) >= Math.max(2, s.squad.length - 1) && !s.creatures.length && s.range !== 'any'
+      const nowSig = getLang() + JSON.stringify(summary) + nothing
+      if (changed('now', nowSig)) {
+        const order = ['build', 'salvage', 'haul', 'food', 'explore', 'search', 'rescue', 'defend', 'eat', 'rest', 'move', 'hide', 'idle', 'setup']
+        els.now.innerHTML = order.filter(k => summary[k]).map(k => `<span ${tipAttr(t('act.' + k), '')}>${icon(ACT_ICON[k] ?? 'idle', 16)}${summary[k]}</span>`).join('') +
+          (nothing ? `<span class="hint">${t('camp.nothing')}</span>` : '')
       }
-      const building = unit?.state === 'build' ? s.structures.find(st => st.id === unit.task?.structureId)?.kind : null
-      const freeSlot = s.base?.slots.some(sl => sl.occupiedBy === null)
-      for (const r of RECIPES) {
-        const ok = sim.canAfford(r.cost)
-        const why = !ok ? 'Not enough materials.' : !freeSlot ? 'No free building spot around the camp.' : ''
-        const costSig = Object.keys(r.cost).map(k => stock[k]).join(',')
-        if (changed('cost:' + r.kind, costSig)) els.cost[r.kind].innerHTML = costHtml(r.cost, stock, 13)
-        setCmd(els.craft[r.kind], { on: building === r.kind, off: Boolean(why), why, title: r.label, body: BUILD_TIPS[r.kind] ?? r.shortDesc, key: BUILD_KEYS[r.kind] ?? '', costHtml: 'Costs ' + costWords(r.cost) + '.' })
+      const stashN = s.stockpile.items.length
+      if (changed('stash', getLang() + stashN)) els.stash.textContent = stashN ? t('camp.stash', { n: stashN }) : ''
+      const foodBoost = s.stockpile.rations < 2 * s.squad.length
+      const prioSig = getLang() + JSON.stringify(s.priorities) + foodBoost
+      if (changed('prio', prioSig)) {
+        els.prio.innerHTML = WORK_TYPES.map(w => {
+          const lv = s.priorities[w]
+          const boost = foodBoost && (w === 'food' || w === 'explore')
+          return `<div class="pw ${lv ? '' : 'off'} ${boost ? 'boost' : ''}" ${tipAttr(t('work.' + w) + ' · ' + t('level.' + lv), t('work.' + w + '.tip'))}>${icon(WORK_ICON[w], 20)}<span class="pl">${t('work.' + w)}</span>
+            <span class="lv">${[1, 2, 3].map(i => `<button class="${lv >= i ? 'on' : ''}" data-prio="${w}" data-lv="${i}" aria-label="${t('level.' + i)}"></button>`).join('')}</span></div>`
+        }).join('')
+        const preset = Object.entries(PRIORITY_PRESETS).find(([, p]) => WORK_TYPES.every(w => p[w] === s.priorities[w]))?.[0]
+        for (const b of els.presets.children) b.classList.toggle('on', b.dataset.preset === preset)
+      }
+      if (changed('range', s.range)) for (const b of els.range.children) b.classList.toggle('on', b.dataset.range === s.range)
+      els.buildBtn.classList.toggle('on', Boolean(uiState.buildMenu || uiState.placing))
+    }
+
+    // Build menu, placement bar, building card
+    const showBuild = active && uiState.buildMenu && !uiState.placing
+    if (changed('buildOpen', showBuild)) els.build.classList.toggle('open', showBuild)
+    if (showBuild) renderBuildMenu(s, stock)
+    const pl = active ? uiState.placing : null
+    const g = uiState.ghost
+    const plSig = pl ? [getLang(), pl.kind, g?.ok, g?.reason, Object.values(stock).join(',')].join('|') : ''
+    if (changed('placing', plSig)) {
+      els.placing.classList.toggle('open', Boolean(pl))
+      if (pl) {
+        const def = buildingDef(pl.kind)
+        els.placing.innerHTML = `${icon(pl.kind, 28)}<span class="pn">${t('b.' + pl.kind)}</span>${costHtml(def.cost, stock, 13)}<span class="ph">${t('build.place')}</span>` +
+          (g && !g.ok && g.reason ? `<span class="pr">${t('reason.' + g.reason)}</span>` : '') +
+          `<button class="ibtn" style="margin-left:auto;width:30px;height:30px" data-act="rotate" ${tipAttr('R', '')}>${icon('rotate', 18)}</button><button class="ibtn" style="width:30px;height:30px" data-act="cancel-place" ${tipAttr('Esc', '')}>${icon('close', 18)}</button>`
+      }
+    }
+    const bsel = active && uiState.selectedBuildingId != null ? s.structures.find(x => x.id === uiState.selectedBuildingId) : null
+    const bSig = bsel ? [getLang(), bsel.id, bsel.built, Math.round(bsel.progress * 20), Math.round(bsel.hp / bsel.maxHp * 20)].join('|') : ''
+    if (changed('bpop', bSig)) {
+      els.bpop.classList.toggle('open', Boolean(bsel))
+      if (bsel) {
+        const def = buildingDef(bsel.kind)
+        const status = bsel.built ? t('build.done') : bsel.builderId ? t('build.progress', { n: Math.round(bsel.progress * 100) }) : bsel.progress > 0 ? t('build.progress', { n: Math.round(bsel.progress * 100) }) : t('build.waiting')
+        els.bpop.innerHTML = `<button class="ibtn close" data-act="close-building">${icon('close', 16)}</button>
+          <div class="bh">${icon(bsel.kind, 26)}${t('b.' + bsel.kind)}</div><div class="bs">${status}</div>
+          ${bsel.built ? `<div class="hp" ${tipAttr(t('build.hp', { n: Math.round(bsel.hp) }), '')}><i style="width:${Math.round(bsel.hp / bsel.maxHp * 100)}%"></i></div>` : ''}
+          <div class="bd">${esc(buildingDesc(def))}</div>
+          <div class="row2"><button class="sbtn" data-remove="${bsel.id}" ${tipAttr(t('build.remove'), t('build.remove.tip'))}>${t('build.remove')}</button></div>`
       }
     }
 
-    // Stash
-    const stashSig = active ? s.stockpile.items.map(i => `${i.id}:${i.dismantlingBy ?? ''}`).join(',') : 'x'
-    if (changed('stash', stashSig)) {
-      const items = active ? s.stockpile.items : []
-      els.stash.style.display = items.length ? 'flex' : 'none'
-      els.stash.innerHTML = `<span class="cap" style="display:flex;align-items:center;gap:6px">${icon('dismantle', 18)}Stash</span><div class="tiles">` + items.map(it => `
-        <button class="tile ${it.dismantlingBy ? 'busy' : ''}" data-dismantle="${it.id}" ${tipAttr(it.dismantlingBy ? 'Being broken down' : 'Break down', `${it.label} gives ${costWords(it.yields)}.`)}>
-          ${icon(it.dismantlingBy ? 'hourglass' : 'crate', 20)}<span class="t">${esc(it.label)}</span>${costHtml(it.yields, null, 13)}</button>`).join('') + '</div>'
-    }
+    // Name tag over the selected person
+    if (unit && project && !menuState) {
+      const p = project(unit.x, unit.z, 2.15)
+      if (p.visible) {
+        const act = describeActivity(unit, sim, world)
+        if (changed('tag', getLang() + unit.id + act.icon)) els.tag.innerHTML = `${icon(act.icon, 13)}${esc(tName(unit.name))}`
+        els.tag.style.display = 'flex'
+        els.tag.style.left = Math.round(p.x) + 'px'
+        els.tag.style.top = Math.round(p.y) + 'px'
+      } else els.tag.style.display = 'none'
+    } else els.tag.style.display = 'none'
 
     // World tooltip (follows the cursor over the 3D view)
     const tip = uiState.tooltip
@@ -617,9 +940,9 @@ export function createUI(sim, handlers, { settings = { ...DEFAULT_SETTINGS }, so
   }
 
   return {
-    update, showMenu, hideMenu,
+    update, showMenu, hideMenu, notify, radio,
     isMenuOpen: () => Boolean(menuState),
-    loaded() { els.loading.classList.add('done') },
-    root
+    loaded() { loadedOnce = true; els.loading.classList.add('done') },
+    get root() { return root }
   }
 }

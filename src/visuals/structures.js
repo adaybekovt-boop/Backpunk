@@ -12,8 +12,11 @@ import * as THREE from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {loadModels,modelSource} from './items.js'
 import {lit} from '../render/lighting.js'
+import {claimLight} from './campfire.js'
 
-// extras: [stage, model id, [x,y,z], [rx,ry,rz], scale] placed with the model's base centre at x,y,z.
+// glb: an authored base model (optional). extras: [stage, model id, [x,y,z], [rx,ry,rz], scale] placed with the
+// model's base centre at x,y,z. Ids starting with @ are small procedural parts (@fungus, @led).
+const P=Math.PI
 const DEF={
   wall:{glb:'barricade',extras:[
     [3,'cement_bag',[-.58,0,.5],[0,1.45,0],1],
@@ -22,20 +25,83 @@ const DEF={
     [4,'old_tyre',[1.0,0,.34],[-.3,.35,0],1],
     [4,'Barrel_01',[-.98,0,-.42],[0,.6,0],.86],
   ]},
+  cratewall:{extras:[
+    [0,'wooden_crate_02',[-.52,0,0],[0,P/2,0],.95],
+    [0,'wooden_crate_02',[.56,0,.02],[0,P/2+.06,0],.95],
+    [1,'wooden_crate_02',[0,.44,-.02],[0,P/2-.05,0],.95],
+    [2,'cement_bag',[-.6,0,.46],[0,1.5,0],1],
+    [2,'cement_bag',[.45,0,.48],[0,1.65,0],1],
+    [3,'cement_bag',[-.05,0,.5],[0,1.6,0],1],
+  ]},
+  scrapwall:{extras:[
+    [0,'locker',[-.5,0,0],[0,0,0],1],
+    [1,'locker',[.52,0,-.02],[0,-.04,0],1],
+    [2,'Barrel_01',[-.72,0,.48],[0,.4,0],.8],
+    [3,'old_tyre',[.38,0,.44],[-.25,.2,0],1],
+    [3,'metal_jerrycan_green',[.9,0,.5],[0,.9,0],1],
+  ]},
+  cot:{extras:[
+    [0,'vintage_day_bed',[0,0,0],[0,0,0],.92],
+    [2,'cardboard_box_01',[.75,0,.62],[0,.4,0],.9],
+  ]},
   house:{glb:'shelter',extras:[
     [3,'wooden_crate_02',[.42,0,.4],[0,.22,0],.62],
     [3,'wooden_lantern_01',[.52,.31,.4],[0,.5,0],.8],
     [3,'metal_jerrycan_green',[-.62,0,.42],[0,.7,0],1],
   ]},
+  bunks:{extras:[
+    [0,'bunk',[0,0,0],[0,0,0],1],
+    [2,'cardboard_box_01',[-1.0,0,.5],[0,.3,0],.9],
+    [3,'metal_jerrycan_green',[1.05,0,.45],[0,-.6,0],1],
+  ]},
+  bench:{extras:[
+    [0,'metal_office_desk',[0,0,0],[0,0,0],.85],
+    [1,'plastic_container',[-.42,.67,-.08],[0,.1,0],.6],
+    [2,'Television_01',[.45,.67,-.12],[0,-.3,0],.55],
+    [3,'Megaphone_01',[.0,.67,.12],[0,.8,0],.9],
+    [3,'old_tyre',[.95,0,.35],[-.2,.6,0],.8],
+  ]},
+  pantry:{extras:[
+    [0,'wooden_bookshelf_worn',[0,0,0],[0,0,0],.95],
+    [1,'cardboard_box_01',[-.35,.05,.02],[0,.1,0],.85],
+    [1,'cardboard_box_01',[.32,.05,.02],[0,-.2,0],.85],
+    [2,'cardboard_box_01',[-.28,1.02,.02],[0,.3,0],.8],
+    [2,'metal_jerrycan_green',[.35,1.02,.02],[0,.2,0],.9],
+    [3,'Barrel_01',[.95,0,.12],[0,.4,0],.75],
+  ]},
+  growbed:{extras:[
+    [0,'wooden_crate_02',[-.45,0,0],[0,P/2,0],.85],
+    [0,'wooden_crate_02',[.47,0,0],[0,P/2,0],.85],
+    [2,'@fungus',[-.45,.4,0],[0,0,0],1],
+    [3,'@fungus',[.47,.4,0],[0,1.3,0],1],
+    [3,'wooden_lantern_01',[.95,0,.35],[0,.4,0],.75],
+  ]},
+  stove:{extras:[
+    [0,'electric_stove',[0,0,0],[0,0,0],1],
+    [2,'metal_jerrycan_green',[.42,0,.18],[0,-.5,0],.9],
+    [3,'cardboard_box_01',[-.4,0,.2],[0,.5,0],.75],
+  ]},
+  lamp:{extras:[
+    [0,'tripod',[0,0,0],[0,0,0],1],
+    [2,'wooden_lantern_01',[0,1.36,0],[0,.5,0],1],
+  ]},
   jammer:{glb:'jammer',extras:[
     [3,'Megaphone_01',[-.08,1.5,-.24],[0,-Math.PI/2,0],1.25],
+  ]},
+  radio:{extras:[
+    [0,'SchoolDesk_01',[-.25,0,0],[0,0,0],1.1],
+    [1,'Television_01',[-.25,.97,-.05],[0,.15,0],.62],
+    [2,'speaker',[.5,0,-.1],[0,-.3,0],.9],
+    [2,'cylinder',[.5,1.12,-.1],[0,0,0],1.1],
+    [3,'@led',[-.03,1.2,.12],[0,0,0],1],
+    [3,'Megaphone_01',[-.6,.97,.1],[0,.9,0],.8],
   ]},
 }
 export const STRUCTURES=Object.keys(DEF)
 
 export function loadStructures(){
   const ids=new Set()
-  for(const d of Object.values(DEF)){ids.add(d.glb);for(const e of d.extras)ids.add(e[1])}
+  for(const d of Object.values(DEF)){if(d.glb)ids.add(d.glb);for(const e of d.extras)if(e[1][0]!=='@')ids.add(e[1])}
   return loadModels([...ids])
 }
 
@@ -45,13 +111,41 @@ let status,flame
 const flameGeometry=new THREE.SphereGeometry(.035,10,8).scale(1,1.5,1)
 
 const m4=new THREE.Matrix4(),q=new THREE.Quaternion(),e3=new THREE.Euler()
+
+// Pale glowing fungus on a grow tray, and the radio's signal light.
+let fungusParts=null,ledParts=null
+function procedural(id){
+  if(id==='@led'){
+    ledParts??=[{geometry:new THREE.SphereGeometry(.03,10,8),material:status.off,matrix:new THREE.Matrix4(),glow:status}]
+    return ledParts
+  }
+  if(!fungusParts){
+    const cap=lit(new THREE.MeshStandardMaterial({color:'#d9e6b0',emissive:'#9fd86a',emissiveIntensity:.55,roughness:.7}),{key:'fungus'})
+    const stem=lit(new THREE.MeshStandardMaterial({color:'#cfc4a2',roughness:.9}),{key:'fungus-stem'})
+    const soil=lit(new THREE.MeshStandardMaterial({color:'#2a2117',roughness:1}),{key:'soil'})
+    const caps=[],stems=[]
+    let r=7
+    const rnd=()=>((r=(r*16807)%2147483647)/2147483647)
+    for(let i=0;i<14;i++){
+      const x=(rnd()-.5)*.95,z=(rnd()-.5)*.32,h=.05+rnd()*.12,c=.035+rnd()*.05
+      stems.push(new THREE.CylinderGeometry(.012,.016,h,6).translate(x,h/2,z))
+      caps.push(new THREE.SphereGeometry(c,10,6,0,P*2,0,P/2).scale(1,.55,1).translate(x,h,z))
+    }
+    fungusParts=[
+      {geometry:new THREE.BoxGeometry(1.08,.04,.42).translate(0,-.02,0),material:soil,matrix:new THREE.Matrix4()},
+      {geometry:mergeGeometries(stems),material:stem,matrix:new THREE.Matrix4()},
+      {geometry:mergeGeometries(caps),material:cap,matrix:new THREE.Matrix4()},
+    ]
+  }
+  return fungusParts
+}
 // Stages for one kind: [{pivot, meshes:[{geometry,material,matrix,glow}]}], matrices in the structure's frame.
 const stageCache=new Map()
 function stagesFor(kind){
   if(stageCache.has(kind))return stageCache.get(kind)
   status??={off:glow('#ff4a22',false),on:glow('#ff4a22',true)}
   flame??={off:glow('#ffb25a',false),on:glow('#ffb25a',true)}
-  const def=DEF[kind],src=modelSource(def.glb)
+  const def=DEF[kind],src=def.glb?modelSource(def.glb):{meshes:[]}
   if(!src)throw Error('loadStructures() has not finished')
   const byStage=new Map()
   const put=(stage,mesh)=>{if(!byStage.has(stage))byStage.set(stage,[]);byStage.get(stage).push(mesh)}
@@ -61,7 +155,13 @@ function stagesFor(kind){
     put(stage,{geometry:m.geometry,material:m.material,matrix:m.matrix,glow:isStatus?status:null})
   }
   for(const [stage,id,pos,rot,scale] of def.extras){
+    if(id[0]==='@'){
+      const at=new THREE.Matrix4().compose(new THREE.Vector3(...pos),q.setFromEuler(e3.set(...rot)),new THREE.Vector3(scale,scale,scale))
+      for(const p of procedural(id))put(stage,{geometry:p.geometry,material:p.material,matrix:at.clone().multiply(p.matrix),glow:p.glow??null})
+      continue
+    }
     const part=modelSource(id)
+    if(!part)throw Error('loadStructures() has not finished: '+id)
     const c=part.box.getCenter(new THREE.Vector3())
     const fit=new THREE.Matrix4().compose(new THREE.Vector3(...pos),q.setFromEuler(e3.set(...rot)),new THREE.Vector3(scale,scale,scale))
       .multiply(m4.makeTranslation(-c.x,-part.box.min.y,-c.z))
@@ -117,7 +217,7 @@ function mergedFor(kind){
 const ringGeometry=new THREE.RingGeometry(.92,1,40).rotateX(-Math.PI/2)
 const smooth=t=>t<=0?0:t>=1?1:t*t*(3-2*t)
 
-export function createStructure(kind){
+export function createStructure(kind,{ghost=false}={}){
   if(!DEF[kind])throw Error('Unknown structure kind '+kind)
   const root=new THREE.Group()
   root.name=kind
@@ -157,8 +257,22 @@ export function createStructure(kind){
     root.add(pulse)
   }
 
+  // A built lamp lights the floor around it.
+  let light=null
+  const wp=new THREE.Vector3()
+  function dispose(){light?.release();light=null}
+
   let shown=-1
   function setProgress(progress,built,time=0){
+    if(kind==='lamp'&&built&&!ghost){
+      light??=claimLight()
+      if(light){
+        root.updateWorldMatrix(true,false)
+        wp.set(0,1.5,0).applyMatrix4(root.matrixWorld)
+        const f=.92+.05*Math.sin(time*7.3)+.03*Math.sin(time*17.1)
+        light.set(wp.x,wp.y,wp.z,7,7*f,5.2*f,3*f)
+      }
+    }
     const p=built?1:THREE.MathUtils.clamp(progress,0,1)
     site.visible=!built
     if(!built)site.material.opacity=.4+.18*Math.sin(time*4)
@@ -198,5 +312,5 @@ export function createStructure(kind){
     })
   }
   setProgress(0,false,0)
-  return {root,setProgress}
+  return {root,setProgress,dispose}
 }

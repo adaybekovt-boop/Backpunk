@@ -13,7 +13,8 @@ const FILES = {
   fire_ignite: 1, flag_plant: 1, pickup: 1, deliver: 1, dismantle: 1, work_hit: 3, build_done: 1, rescue: 1, eat: 1,
   ui_click: 1, ui_hover: 1, ui_select: 1, ui_confirm: 1, ui_deny: 1, ui_open: 1, ui_close: 1, ui_pause: 1,
   ui_resume: 1, ui_speed: 1, ui_start: 1,
-  creature_spawn: 1, creature_idle: 3, creature_hit: 1, creature_repelled: 1, gameover: 1
+  creature_spawn: 1, creature_idle: 3, creature_hit: 1, creature_repelled: 1, gameover: 1,
+  radio_talk: 8, radio_static: 1
 }
 
 // Load order: what the first seconds need comes first.
@@ -28,6 +29,7 @@ const GAIN = {
   fire_ignite: 0.42, flag_plant: 0.7, pickup: 0.3, deliver: 0.34, dismantle: 0.34, work_hit: 0.16, build_done: 0.42,
   rescue: 0.3, eat: 0.3,
   creature_spawn: 0.6, creature_idle: 0.42, creature_hit: 0.75, creature_repelled: 0.42, gameover: 0.7,
+  radio_talk: 0.55, radio_static: 0.4,
   // interface
   ui_click: 0.3, ui_hover: 0.1, ui_select: 0.26, ui_confirm: 0.32, ui_deny: 0.42, ui_open: 0.3, ui_close: 0.26,
   ui_pause: 0.3, ui_resume: 0.3, ui_speed: 0.26, ui_start: 0.6
@@ -427,6 +429,18 @@ export function createSound() {
           break
         case 'gameover':
           fire('gameover', { bus: 'interface', gain: 1.4, send: 0 })
+          break
+        case 'radio':
+          // A far voice over the radio: muttering through a band-pass, chopped by the squelch.
+          // A weak signal (far out, no radio post) is mostly static.
+          fire('radio_talk', { bus: 'effects', gain: data.weak ? 0.45 : 1, rate: rand(0.94, 1.06), send: 0 })
+          if (data.weak) fire('radio_static', { bus: 'effects', gain: 1.1, rate: rand(0.95, 1.05), send: 0 })
+          break
+        case 'creature-warning':
+          fire('far_groan', { bus: 'effects', gain: 1.6, pan: rand(-0.6, 0.6), send: 0.5, rate: rand(0.8, 0.9) })
+          break
+        case 'levelup':
+          fire('ui_confirm', { bus: 'interface', gain: 0.7, rate: 1.12 })
           break
         default:
           break // unknown names are ignored

@@ -108,3 +108,27 @@ export function pathDots(){
   }
   return {points,update}
 }
+
+// A building's footprint while it is being placed: a soft fill with a bright edge, green or red.
+const rectFS=`
+uniform vec3 color;uniform float opacity,time;uniform vec2 size;
+varying vec2 vUv;
+void main(){
+  vec2 d=min(vUv,1.-vUv)*size;
+  float e=min(d.x,d.y);
+  float edge=1.-smoothstep(.04,.07,e);
+  float stripes=step(.5,fract((vUv.x*size.x+vUv.y*size.y)*2.5-time*.6))*.12;
+  gl_FragColor=vec4(color*(1.+edge),(edge*.9+.16+stripes)*opacity);
+}`
+export function rect({color='#9df5b4',opacity=.9,y=.045}={}){
+  const material=new THREE.ShaderMaterial({
+    uniforms:{color:{value:new THREE.Color(color)},opacity:{value:opacity},time:{value:0},size:{value:new THREE.Vector2(1,1)}},
+    vertexShader:vs,fragmentShader:rectFS,transparent:true,depthWrite:false,
+  })
+  const mesh=new THREE.Mesh(new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2),material)
+  mesh.position.y=y
+  mesh.renderOrder=3
+  mesh.userData.setSize=(w,d)=>{mesh.scale.set(w,1,d);material.uniforms.size.value.set(w,d)}
+  mesh.userData.setColor=c=>material.uniforms.color.value.set(c)
+  return mesh
+}

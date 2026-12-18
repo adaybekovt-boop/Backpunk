@@ -2,9 +2,9 @@ import * as THREE from 'three'
 import { buildScene } from '../scene.js'
 import { atmosphere, quality } from '../atmosphere.js'
 import { env, MAX_PEEK } from '../render/lighting.js'
-import { ANIMATIONS, VIEW } from './config.js'
+import { ANIMATIONS, VIEW, CAMP_RADIUS } from './config.js'
 import { createPlaceholderAssets } from './assets.js'
-import { ring, pathDots, createBaseSiteMarker } from '../visuals/markers.js'
+import { ring, rect, pathDots, createBaseSiteMarker } from '../visuals/markers.js'
 
 // Draws the simulation with the tilted game camera: walls cut to VIEW.WALL_CUT_HEIGHT, anything
 // between the camera and a person dithered away, unexplored rooms dimmed by a fog-of-war map.
@@ -88,7 +88,14 @@ export function createGameRenderer(world, sim, camCtrl, { canvas, assets = creat
   campfireVisual.root.visible = false
   actorLayer.add(campfireVisual.root)
 
-  const slotMeshes = []
+  // Placement: the building on the cursor, its footprint, and how far from the fire it may go.
+  const ghosts = new Map()
+  const ghostRect = rect()
+  ghostRect.visible = false
+  const campRing = ring({ color: '#8ad4ff', radius: CAMP_RADIUS, width: 0.12, opacity: 0.55, dashes: 48, spin: 0.02 })
+  campRing.visible = false
+  const buildingRing = ring({ color: '#8ad4ff', radius: 1, width: 0.09, opacity: 0.95 })
+  buildingRing.visible = false
 
   const cursorRing = ring({ color: '#ffe27a', radius: 0.42, width: 0.06, opacity: 0.75 })
   cursorRing.visible = false
@@ -96,7 +103,7 @@ export function createGameRenderer(world, sim, camCtrl, { canvas, assets = creat
   hoverRing.visible = false
   const goalRing = ring({ color: '#ffe27a', radius: 0.34, width: 0.07, opacity: 0.85, fill: 0.2 })
   goalRing.visible = false
-  cursorLayer.add(cursorRing, hoverRing, goalRing)
+  cursorLayer.add(cursorRing, hoverRing, goalRing, ghostRect, campRing, buildingRing)
 
   function ensureUnitVisual(unit) {
     let v = unitVisuals.get(unit.id)
@@ -127,15 +134,15 @@ export function createGameRenderer(world, sim, camCtrl, { canvas, assets = creat
     return unit.path.at(-1)
   }
 
-  function ensureBaseSlots() {
-    if (!sim.state.base || slotMeshes.length > 0) return
-    for (const slot of sim.state.base.slots) {
-      const mesh = ring({ color: '#8ad4ff', radius: 0.6, width: 0.07, opacity: 0.8, dashes: 8, spin: 0.2 })
-      mesh.position.set(slot.x, 0.04, slot.z)
-      mesh.visible = false
-      markerLayer.add(mesh)
-      slotMeshes.push({ slot, mesh })
+  function ghostFor(kind) {
+    let g = ghosts.get(kind)
+    if (!g) {
+      g = assets.createStructure(kind, { ghost: true })
+      g.setProgress(1, true, 0)
+      actorLayer.add(g.root)
+      ghosts.set(kind, g)
     }
+    return g
   }
 
   const peek = env.peek.value
@@ -162,7 +169,6 @@ export function createGameRenderer(world, sim, camCtrl, { canvas, assets = creat
     })
 
     if (s.base) {
-      ensureBaseSlots()
       const b = s.base
       const showFlag = b.flagPlanted || b.flagProgress > 0
       flagVisual.root.visible = showFlag
@@ -173,14 +179,23 @@ export function createGameRenderer(world, sim, camCtrl, { canvas, assets = creat
       campfireVisual.setLit(b.campfireLit, actorTime)
     }
 
-    for (const { slot, mesh } of slotMeshes) {
-      mesh.visible = Boolean(uiState.placingRecipe && slot.occupiedBy === null)
-      if (mesh.visible) {
-        const focused = uiState.hoverSlotId === slot.id
-        mesh.userData.setColor(focused ? '#9df5b4' : '#8ad4ff')
-        mesh.userData.setRadius(focused ? 0.72 : 0.6)
-        mesh.material.uniforms.time.value = animTime
-      }
+    const g = uiState.placing && !uiState.overUI ? uiState.ghost : null
+    for (const [kind, v] of ghosts) v.root.visible = Boolean(g && g.kind === kind)
+    ghostRect.visible = Boolean(g)
+    campRing.visible = Boolean(uiState.placing && s.base)
+    if (campRing.visible) { campRing.position.set(s.base.fireX, 0.04, s.base.fireZ); campRing.material.uniforms.time.value = animTime }
+    if (g) {
+      const v = ghostFor(g.kind)
+      v.root.visible = true
+      v.root.position.set(g.x, 0, g.z)
+      v.root.rotation.y = -g.turn * Math.PI / 2
+      v.setProgress(1, true, actorTime)
+      const f = sim.footprint(g.kind, g.turn)
+      ghostRect.position.set(g.x, 0.045, g.z)
+      ghostRect.userData.setSize(f.w, f.d)
+      ghostRect.userData.setColor(g.ok ? '#9df5b4' : '#ff6659')
+      ghostRect.material.uniforms.time.value = animTime
+      addPeek(g.x, 0.9, g.z, VIEW.PEEK_RADIUS)
     }
 
     for (let i = 0; i < s.items.length; i++) {
@@ -228,13 +243,21 @@ export function createGameRenderer(world, sim, camCtrl, { canvas, assets = creat
       if (!v) {
         v = assets.createStructure(st.kind)
         v.root.position.set(st.x, 0, st.z)
+        v.root.rotation.y = -(st.turn ?? 0) * Math.PI / 2
         actorLayer.add(v.root)
         structureVisuals.set(st.id, v)
       }
       v.setProgress(st.progress, st.built, actorTime)
     }
     for (const [id, v] of structureVisuals.entries()) {
-      if (!liveStructIds.has(id)) { actorLayer.remove(v.root); structureVisuals.delete(id) }
+      if (!liveStructIds.has(id)) { actorLayer.remove(v.root); v.dispose?.(); structureVisuals.delete(id) }
+    }
+    const bsel = uiState.selectedBuildingId != null ? s.structures.find(x => x.id === uiState.selectedBuildingId) : null
+    buildingRing.visible = Boolean(bsel)
+    if (bsel) {
+      const f = sim.footprint(bsel.kind, bsel.turn)
+      buildingRing.position.set(bsel.x, 0.04, bsel.z)
+      buildingRing.userData.setRadius(Math.max(f.w, f.d) * 0.62 + 0.04 * Math.sin(animTime * 3))
     }
 
     const liveCreatureIds = new Set()
@@ -270,7 +293,7 @@ export function createGameRenderer(world, sim, camCtrl, { canvas, assets = creat
     // Cursor feedback
     hoverRing.material.uniforms.time.value = animTime
     if (uiState.pointerWorld && !uiState.overUI) {
-      cursorRing.visible = !uiState.hoverEntity && !(choosing && uiState.hoverBaseIndex !== null)
+      cursorRing.visible = !uiState.hoverEntity && !uiState.placing && !(choosing && uiState.hoverBaseIndex !== null)
       cursorRing.position.set(uiState.pointerWorld.x, 0.035, uiState.pointerWorld.z)
       if (tilted) addPeek(uiState.pointerWorld.x, 0.5, uiState.pointerWorld.z, 0.9)
     } else cursorRing.visible = false

@@ -183,3 +183,19 @@ export class Campfire{
   }
 }
 export const createCampfire=opts=>new Campfire(opts)
+
+// A lamp's light: one of the fire slots the campfire leaves free, with the same wall-aware falloff.
+// Returns null when every slot is taken (the lamp still glows, it just lights no floor).
+export function claimLight(){
+  const slot=slots.indexOf(null)
+  if(slot<0)return null
+  const self={}
+  slots[slot]=self
+  self.set=(x,y,z,reach,r,g,b)=>{
+    fireShadows(slot,x,z)
+    env.fireP.value[slot].set(x,y,z,reach)
+    env.fireC.value[slot].set(r,g,b)
+  }
+  self.release=()=>{slots[slot]=null;env.fireC.value[slot].set(0,0,0)}
+  return self
+}

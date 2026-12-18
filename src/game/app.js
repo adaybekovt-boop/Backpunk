@@ -6,9 +6,10 @@ import { createGameRenderer } from './render.js'
 import { createPlaceholderAssets } from './assets.js'
 import { loadVisuals } from '../visuals/index.js'
 import { createGameAssets } from '../visuals/game.js'
-import { createUI, DEFAULT_SETTINGS, ORDER_KEYS, BUILD_KEY_CODES } from './ui.js'
+import { createUI, DEFAULT_SETTINGS, ORDER_KEYS } from './ui.js'
 import { createSound } from './sound.js'
-import { RECIPES } from './config.js'
+import { buildingDef } from './config.js'
+import { t, tName, traitText } from './i18n.js'
 
 const SAVE_KEY = 'backpunk.save.v1'
 const SETTINGS_KEY = 'backpunk.settings.v1'
@@ -31,7 +32,6 @@ const skipMenu = query.get('menu') === '0'
 const wantContinue = autostart === 'continue' && save
 const seed = query.get('seed') || (autostart === 'new' ? null : save?.seed) || crypto.randomUUID().slice(0, 8)
 const world = generate(seed)
-document.title = 'Backpunk · The Complex'
 
 const canvas = document.createElement('canvas')
 document.body.append(canvas)
@@ -44,7 +44,11 @@ cam.frameStartAndNearestBase()
 const uiState = {
   selectedUnitId: sim.state.squad[0].id,
   pointerWorld: null, pointerScreen: null, overUI: false,
-  hoverBaseIndex: null, hoverEntity: null, hoverSlotId: null, placingRecipe: null, tooltip: null
+  hoverBaseIndex: null, hoverEntity: null, tooltip: null,
+  buildMenu: false,          // the build menu is open
+  placing: null,             // {kind, turn} while a building follows the cursor
+  ghost: null,               // {kind, x, z, turn, ok, reason}: where it would go
+  selectedBuildingId: null
 }
 
 let playing = false   // false while the menu is open: the simulation stands still
@@ -71,21 +75,53 @@ function selectUnit(id, center = false) {
 function command(cmd) {
   const id = uiState.selectedUnitId
   if (!id) return false
-  if (cmd === 'scavenge') return sim.commandScavenge(id)
-  if (cmd === 'food') return sim.commandFoodRun(id)
+  if (cmd === 'food') return sim.commandFoodTrip(id)
+  if (cmd === 'search') return sim.commandSearch(id)
   if (cmd === 'rescue') return sim.commandRescue(id)
   if (cmd === 'rest') return sim.commandRest(id)
   if (cmd === 'defend') return sim.commandDefend(id)
+  if (cmd === 'auto') return sim.commandAuto(id)
   return false
+}
+function order(cmd) { sound.ui(command(cmd) === false ? 'deny' : 'confirm') }
+
+// ---- Building ----------------------------------------------------------------------------------
+function toggleBuildMenu(open = !(uiState.buildMenu || uiState.placing)) {
+  uiState.buildMenu = open
+  uiState.placing = null
+  uiState.ghost = null
+  if (open) uiState.selectedBuildingId = null
+}
+function startPlacing(kind) {
+  uiState.placing = { kind, turn: uiState.placing?.turn ?? 0 }
+  uiState.buildMenu = false
+  uiState.selectedBuildingId = null
+  if (uiState.pointerScreen) updateHover(uiState.pointerScreen.x, uiState.pointerScreen.y)
+}
+function stopPlacing(backToMenu = true) {
+  uiState.placing = null
+  uiState.ghost = null
+  uiState.buildMenu = backToMenu
+}
+function rotatePlacing() {
+  if (!uiState.placing) return
+  uiState.placing.turn = (uiState.placing.turn + 1) % 4
+  sound.ui('click')
+  if (uiState.pointerScreen) updateHover(uiState.pointerScreen.x, uiState.pointerScreen.y)
 }
 
 const ui = createUI(sim, {
   onSelectUnit: selectUnit,
-  onCommand: command,
-  onDismantle: id => sim.commandDismantle(id, uiState.selectedUnitId),
-  onCraft: kind => sim.commandCraft(kind, null, uiState.selectedUnitId),
+  onOrder: order,
+  onSkill: skill => sim.spendSkill(uiState.selectedUnitId, skill),
+  onPlace: startPlacing,
+  onRemoveBuilding(id) { sim.removeBuilding(id); uiState.selectedBuildingId = null },
   onAction(act) {
-    if (act === 'center-base') backToSquad()
+    if (act === 'build') toggleBuildMenu()
+    else if (act === 'rotate') rotatePlacing()
+    else if (act === 'cancel-place') stopPlacing()
+    else if (act === 'close-building') uiState.selectedBuildingId = null
+    else if (act === 'center-base') backToSquad()
     else if (act === 'locate-unit') selectUnit(uiState.selectedUnitId, true)
     else if (act === 'zoom-in') cam.zoomBy(0.76)
     else if (act === 'zoom-out') cam.zoomBy(1.32)
@@ -99,7 +135,7 @@ const ui = createUI(sim, {
     if (id === 'continue') return continueGame()
     if (id === 'new') return newGame()
   }
-}, { settings, sound })
+}, { settings, sound, world, project: (x, z, h) => cam.worldToScreen(x, z, h) })
 
 await loadVisuals()
 const gfx = createGameRenderer(world, sim, cam, {
@@ -144,12 +180,12 @@ function continueGame() {
   if (sim.state.squad.some(u => u.id === save.selected)) uiState.selectedUnitId = save.selected
   startPlaying()
 }
-function openMenu(mode = 'pause', summary = '') {
+function openMenu(mode = 'pause', summary = '', summaryParams = null) {
   if (ui.isMenuOpen()) return
   if (mode === 'pause') saveGame()
   playing = false
   sound.ui('open')
-  ui.showMenu({ mode, save: saveInfo(), summary })
+  ui.showMenu({ mode, save: saveInfo(), summary, summaryParams })
 }
 function closeMenu() {
   if (pristine || sim.state.phase === 'gameover') return
@@ -157,11 +193,14 @@ function closeMenu() {
   playing = true
   ui.hideMenu()
 }
-function onSimEvent(type) {
+function onSimEvent(type, payload) {
+  if (type === 'notify') return ui.notify(payload)
+  if (type === 'radio') return ui.radio(payload)
   if (type !== 'gameover') return
   clearSave()
   const s = sim.state, clock = formatClock(s.gameTime)
-  setTimeout(() => openMenu('over', `The expedition lasted until day ${clock.day}, ${clock.hh}:${clock.mm}. ${s.stats.itemsCollected} items carried home, ${s.stats.structuresBuilt} structures built, ${s.squad.length} people at the end.`), 2200)
+  const params = { day: clock.day, time: `${clock.hh}:${clock.mm}`, items: s.stats.itemsCollected, built: s.stats.structuresBuilt, n: s.squad.length }
+  setTimeout(() => openMenu('over', '', params), 2200)
 }
 addEventListener('visibilitychange', () => { if (document.hidden && playing) saveGame() })
 addEventListener('pagehide', () => { if (playing) saveGame() })
@@ -202,6 +241,11 @@ function pickTarget(sx, sy, wp) {
     if (d < bestD) { bestD = d; best = { kind: 'survivor', entity: sv } }
   }
   if (best) return best
+  for (const st of s.structures) {
+    const f = sim.footprint(st.kind, st.turn)
+    const d = Math.hypot(Math.max(0, Math.abs(wp.x - st.x) - f.w / 2), Math.max(0, Math.abs(wp.z - st.z) - f.d / 2))
+    if (d < 0.15) return { kind: 'building', entity: st }
+  }
   let bestItem = null, bestItemD = 0.75
   for (const it of s.items) {
     if (it.status !== 'world') continue
@@ -214,6 +258,14 @@ function clearHover() {
   uiState.hoverBaseIndex = null
   uiState.hoverEntity = null
   uiState.tooltip = null
+}
+// Where a building would go under the cursor: on a quarter-metre grid, checked against the camp.
+function updateGhost(wp) {
+  const p = uiState.placing
+  if (!p || !wp) { uiState.ghost = null; return }
+  const x = Math.round(wp.x * 4) / 4, z = Math.round(wp.z * 4) / 4
+  const r = sim.canPlace(p.kind, x, z, p.turn)
+  uiState.ghost = { kind: p.kind, x, z, turn: p.turn, ok: r.ok, reason: r.reason ?? null }
 }
 function updateHover(clientX, clientY) {
   uiState.pointerScreen = { x: clientX, y: clientY }
@@ -228,33 +280,41 @@ function updateHover(clientX, clientY) {
       const b = world.bases[idx]
       const kind = world.areas[world.rooms[b.room].area].kind
       const dist = Math.round(sim.nav.roomDistance(world.start.room, b.room))
-      uiState.tooltip = { icon: 'site', title: `Camp site ${idx + 1}`, body: `${kind[0].toUpperCase() + kind.slice(1)} area, about ${dist} m from the squad.`, hint: 'Click to make camp here' }
+      const body = t('tip.site.body', { area: kind, d: dist })
+      uiState.tooltip = { icon: 'site', title: t('tip.site', { n: idx + 1 }), body: body[0].toUpperCase() + body.slice(1), hint: t('tip.site.hint') }
     }
     return null
   }
   if (s.phase !== 'active') return null
+  if (uiState.placing) { updateGhost(wp); return null }
   const hit = pickTarget(clientX, clientY, wp)
-  const who = selectedUnit()?.name ?? 'someone'
+  const who = tName(selectedUnit()?.name ?? '')
+  const cap = str => str ? str[0].toUpperCase() + str.slice(1) : str
   if (hit?.kind === 'unit') {
     const u = hit.entity
     uiState.hoverEntity = { x: u.x, z: u.z, radius: 0.7, color: '#fff3a8' }
-    uiState.tooltip = { icon: 'people', title: u.name, body: u.trait, hint: u.id === uiState.selectedUnitId ? '' : 'Click to select' }
+    uiState.tooltip = { icon: 'people', title: tName(u.name), body: `${t('trait.' + u.trait)} · ${traitText(u)}`, hint: u.id === uiState.selectedUnitId ? '' : t('tip.select') }
   } else if (hit?.kind === 'creature') {
     uiState.hoverEntity = { x: hit.entity.x, z: hit.entity.z, radius: 1.1, color: '#ff6659' }
-    uiState.tooltip = { icon: 'creature', title: 'Creature', body: 'Tears down barricades and frightens the camp.', hint: `Click to send ${who} to drive it off` }
+    uiState.tooltip = { icon: 'creature', title: t('tip.creature'), body: t('tip.creature.body'), hint: t('tip.creature.hint', { who }) }
   } else if (hit?.kind === 'survivor') {
     const sv = hit.entity
     uiState.hoverEntity = { x: sv.x, z: sv.z, radius: 0.9, color: '#6ef2b8' }
-    uiState.tooltip = { icon: 'survivor', title: `Survivor: ${sv.name}`, body: sv.trait, hint: `Click to send ${who} to bring them in` }
+    uiState.tooltip = { icon: 'survivor', title: t('tip.survivor', { name: sv.name }), body: t('trait.' + sv.trait), hint: t('tip.survivor.hint', { who }) }
+  } else if (hit?.kind === 'building') {
+    const st = hit.entity, f = sim.footprint(st.kind, st.turn)
+    uiState.hoverEntity = { x: st.x, z: st.z, radius: Math.max(f.w, f.d) * 0.62, color: '#8ad4ff' }
+    uiState.tooltip = { icon: st.kind, title: t('b.' + st.kind), hint: t('tip.building.hint') }
   } else if (hit?.kind === 'item') {
     const it = hit.entity
     uiState.hoverEntity = { x: it.x, z: it.z, radius: Math.max(0.7, Math.max(it.w, it.d) * 0.72), color: '#ffe078' }
-    uiState.tooltip = { icon: it.category === 'food' ? 'rations' : 'crate', title: it.label, yields: it.yields, hint: `Click to send ${who} to carry it to camp` }
+    uiState.tooltip = { icon: it.food ? 'rations' : 'crate', title: cap(t('item.' + it.kind)), yields: it.yields, hint: t('tip.item.hint', { who }) }
   }
   return hit
 }
 
 canvas.addEventListener('pointermove', e => updateHover(e.clientX, e.clientY))
+canvas.addEventListener('contextmenu', e => { if (uiState.placing) { e.preventDefault(); stopPlacing(); sound.ui('close') } })
 canvas.addEventListener('pointerleave', () => { uiState.pointerWorld = null; uiState.pointerScreen = null; uiState.overUI = true; clearHover() })
 canvas.addEventListener('click', e => {
   if (e.button !== 0 || !playing) return
@@ -274,7 +334,17 @@ canvas.addEventListener('click', e => {
     return
   }
   if (s.phase !== 'active') return
-  if (hit?.kind === 'unit') { sound.ui('select'); return selectUnit(hit.entity.id) }
+  if (uiState.placing) {
+    const g = uiState.ghost
+    if (!g) return
+    const r = g.ok ? sim.placeBuilding(g.kind, g.x, g.z, g.turn) : g
+    sound.ui(r.ok ? 'confirm' : 'deny')
+    if (r.ok && !e.shiftKey) stopPlacing(false)
+    else updateGhost(wp)
+    return
+  }
+  if (hit?.kind === 'unit') { sound.ui('select'); uiState.selectedBuildingId = null; return selectUnit(hit.entity.id) }
+  if (hit?.kind === 'building') { sound.ui('select'); uiState.selectedBuildingId = hit.entity.id; return }
   const id = uiState.selectedUnitId || s.squad[0]?.id
   if (!id) return
   let ok
@@ -289,8 +359,18 @@ canvas.addEventListener('click', e => {
 addEventListener('keydown', e => {
   if (e.target && ['INPUT', 'TEXTAREA'].includes(e.target.tagName)) return
   if (e.metaKey || e.ctrlKey || e.altKey) return
-  if (e.code === 'Escape') { if (ui.isMenuOpen()) closeMenu(); else openMenu(); return }
+  if (e.code === 'Escape') {
+    if (ui.isMenuOpen()) closeMenu()
+    else if (uiState.placing) stopPlacing()
+    else if (uiState.buildMenu) toggleBuildMenu(false)
+    else if (uiState.selectedBuildingId != null) uiState.selectedBuildingId = null
+    else openMenu()
+    return
+  }
   if (!playing) return
+  const active = sim.state.phase === 'active'
+  if (e.code === 'KeyR' && uiState.placing) return rotatePlacing()
+  if (e.code === 'KeyB' && active) { sound.ui('click'); return toggleBuildMenu() }
   if (e.code === 'Space') { e.preventDefault(); sound.ui(sim.state.paused ? 'resume' : 'pause'); sim.togglePause() }
   else if (e.code === 'Digit1') sim.setSpeed(1)
   else if (e.code === 'Digit2') sim.setSpeed(2)
@@ -303,12 +383,7 @@ addEventListener('keydown', e => {
     const i = squad.findIndex(u => u.id === uiState.selectedUnitId)
     selectUnit(squad[(i + (e.shiftKey ? squad.length - 1 : 1)) % squad.length].id, true)
     sound.ui('select')
-  } else if (ORDER_KEYS[e.code] && sim.state.phase === 'active') sound.ui(command(ORDER_KEYS[e.code]) === false ? 'deny' : 'confirm')
-  else if (BUILD_KEY_CODES[e.code] && sim.state.phase === 'active') {
-    const recipe = RECIPES.find(r => r.kind === BUILD_KEY_CODES[e.code])
-    const ok = recipe && sim.canAfford(recipe.cost) && sim.commandCraft(recipe.kind, null, uiState.selectedUnitId) !== false
-    sound.ui(ok ? 'confirm' : 'deny')
-  }
+  } else if (ORDER_KEYS[e.code] && active) order(ORDER_KEYS[e.code])
 })
 for (const type of ['pointerdown', 'keydown']) addEventListener(type, () => sound.unlock(), { once: true, capture: true })
 
@@ -371,4 +446,5 @@ else ui.showMenu({ mode: 'boot', save: saveInfo(), summary: '' })
 requestAnimationFrame(frame)
 
 window.complex = { world, focus: (x, z, span = 22) => cam.focus(x, z, span, false), home: () => cam.overview(), fixtures: gfx.fixtures }
-window.backpunk = { sim, cam, gfx, sound, ui, uiState, settings, selectUnit, updateHover, command, saveGame, openMenu, closeMenu, newGame, continueGame, isPlaying: () => playing }
+window.backpunk = { sim, cam, gfx, sound, ui, uiState, settings, selectUnit, updateHover, command, saveGame, openMenu, closeMenu, newGame, continueGame,
+  toggleBuildMenu, startPlacing, stopPlacing, isPlaying: () => playing }
