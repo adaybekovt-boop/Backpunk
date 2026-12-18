@@ -148,6 +148,8 @@ canvas.addEventListener('click', e => {
     if (uiState.hoverBaseIndex !== null) {
       const site = world.bases[uiState.hoverBaseIndex]
       if (sim.selectBase(uiState.hoverBaseIndex)) {
+        uiState.hoverBaseIndex = null
+        uiState.tooltipText = ''
         cam.focus(site.x, site.z, 22, true)
       }
     }

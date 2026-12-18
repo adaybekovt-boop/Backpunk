@@ -487,7 +487,12 @@ export function createSimulation(world, { onEvent = () => {} } = {}) {
     unit.task = { type: 'build', structureId: structure.id, phase: 'to-site' }
     unit.state = 'build'
     unit.animation = ANIMATIONS.RUN
-    setUnitPath(unit, structure.x, structure.z, structure.room)
+    const bdx = state.base.x - structure.x
+    const bdz = state.base.z - structure.z
+    const bdist = Math.hypot(bdx, bdz) || 1
+    const standX = structure.x + (bdx / bdist) * 0.85
+    const standZ = structure.z + (bdz / bdist) * 0.85
+    setUnitPath(unit, standX, standZ, structure.room)
     addLog(`${unit.name} started building ${recipe.label}.`, 'accent')
     emit('command', { type: 'craft', kind: recipeKind, unitId: unit.id, structureId: structure.id })
     return true
@@ -751,7 +756,10 @@ export function createSimulation(world, { onEvent = () => {} } = {}) {
           task.phase = 'to-base'
           unit.state = 'return-item'
           unit.animation = ANIMATIONS.CARRY
-          setUnitPath(unit, state.base.x, state.base.z, state.base.room)
+          const dropAngle = (state.squad.indexOf(unit) * 1.25) + 0.4
+          const dropX = state.base.fireX + Math.cos(dropAngle) * 1.25
+          const dropZ = state.base.fireZ + Math.sin(dropAngle) * 1.25
+          setUnitPath(unit, dropX, dropZ, state.base.room)
           emit('pickup', { unitId: unit.id, itemIndex: it.index, kind: it.kind })
         }
       } else if (task.phase === 'to-base') {

@@ -205,12 +205,14 @@ export function createPlaceholderAssets() {
 
   function createFlag() {
     const root = new THREE.Group()
-    const base = makeBox(0.45, 0.12, 0.45, '#5b5648', 0, 0.06, 0)
+    const base = makeBox(0.48, 0.12, 0.48, '#5b5648', 0, 0.06, 0)
     const poleGroup = new THREE.Group()
-    const pole = makeBox(0.1, 2.75, 0.1, '#d7d3c4', 0, 1.38, 0)
-    const banner = makeBox(1.18, 0.68, 0.08, '#f5d24c', 0.62, 2.34, 0)
-    const emblem = makeBox(0.46, 0.36, 0.1, '#2f6e56', 0.6, 2.34, 0)
-    poleGroup.add(pole, banner, emblem)
+    const pole = makeBox(0.12, 2.75, 0.12, '#e2dfd2', 0, 1.38, 0)
+    const finial = makeBox(0.2, 0.2, 0.2, '#f7d959', 0, 2.8, 0)
+    const banner = makeBox(1.22, 0.68, 0.34, '#f5d24c', 0.64, 2.34, 0)
+    const emblem = makeBox(0.52, 0.7, 0.38, '#2f6e56', 0.56, 2.34, 0)
+    const tail = makeBox(0.32, 0.52, 0.22, '#e8bc32', 1.32, 2.34, 0)
+    poleGroup.add(pole, finial, banner, emblem, tail)
     root.add(base, poleGroup)
 
     function setAnimation(name, time, progress = 1) {
@@ -219,28 +221,55 @@ export function createPlaceholderAssets() {
         poleGroup.position.y = -0.9 * (1 - eased)
         poleGroup.rotation.z = (1 - eased) * 0.55
         banner.scale.x = 0.25 + 0.75 * eased
+        emblem.scale.x = 0.25 + 0.75 * eased
+        tail.visible = eased > 0.7
       } else {
         poleGroup.position.y = 0
         poleGroup.rotation.z = 0
         banner.scale.x = 1
-        banner.rotation.y = Math.sin(time * 3.8) * 0.16
-        emblem.rotation.y = banner.rotation.y
+        emblem.scale.x = 1
+        tail.visible = true
+        const wave = Math.sin(time * 3.8) * 0.18
+        banner.rotation.y = wave
+        emblem.rotation.y = wave
+        tail.rotation.y = wave * 1.4
       }
     }
 
     return { root, setAnimation }
   }
 
+  function createRadialGlowTexture() {
+    const c = document.createElement('canvas')
+    c.width = c.height = 128
+    const ctx = c.getContext('2d')
+    const g = ctx.createRadialGradient(64, 64, 4, 64, 64, 62)
+    g.addColorStop(0, 'rgba(255, 196, 86, 0.58)')
+    g.addColorStop(0.35, 'rgba(255, 140, 42, 0.30)')
+    g.addColorStop(0.7, 'rgba(255, 98, 24, 0.09)')
+    g.addColorStop(1, 'rgba(255, 80, 10, 0)')
+    ctx.fillStyle = g
+    ctx.fillRect(0, 0, 128, 128)
+    const tex = new THREE.CanvasTexture(c)
+    tex.needsUpdate = true
+    return tex
+  }
+
   function createCampfire() {
     const root = new THREE.Group()
 
-    // Warm light pool on floor
+    // Soft feathered warm light pool on floor
     const glow = new THREE.Mesh(
-      new THREE.CircleGeometry(3.2, 28),
-      new THREE.MeshBasicMaterial({ color: '#ff9d3b', transparent: true, opacity: 0.22, depthWrite: false })
+      new THREE.PlaneGeometry(7.2, 7.2),
+      new THREE.MeshBasicMaterial({
+        map: createRadialGlowTexture(),
+        transparent: true,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      })
     )
     glow.rotation.x = -Math.PI / 2
-    glow.position.y = 0.03
+    glow.position.y = 0.035
     root.add(glow)
 
     // Stone ring
