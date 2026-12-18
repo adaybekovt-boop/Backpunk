@@ -1,72 +1,102 @@
+import {makeItem,sizes} from './src/catalog.js'
+import {model} from './src/props.js'
+import {addBlindDoors,inDoorway} from './src/placement.js'
+import {passagePolicy,walkDistances} from './src/routes.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {generate} from './src/generate.js'
-import {views} from './src/views.js'
+import {verifyWorld,verifyWalkability} from './scripts/verify.js'
 
 test('repeatability includes props, routes, distortions and lamps',()=>{
   assert.deepEqual(generate('test'),generate('test'))
   assert.notDeepEqual(generate('threshold').walls,generate('kelowna').walls)
 })
-test('graph, item bounds, campsite footprints and references on 50 seeds',()=>{
-  for(let seed=0;seed<50;seed++){
-    const w=generate(seed), seen=new Set([w.start.room])
-    const adj=w.rooms.map(()=>[]),occupied=w.rooms.map(()=>[])
-    for(const p of w.passages) if(p.kind!=='crawl'){
-      adj[p.a].push(p.b);adj[p.b].push(p.a)
-    }
-    for(const id of seen)for(const next of adj[id])seen.add(next)
-    assert.equal(seen.size,w.rooms.length)
-    assert.ok(w.passages.length>w.rooms.length)
-    assert.equal(new Set(w.items.map(i=>i.category)).size,3)
-    assert.ok(w.bases.length && w.survivors.length && views(w).yellow)
-    for(const o of [...w.items,...w.obstacles]){
-      const r=w.rooms[o.room]
-      assert.ok(o.x-o.w/2>=r.x+.14 && o.x+o.w/2<=r.x+r.w-.14 &&
-        o.z-o.d/2>=r.z+.14 && o.z+o.d/2<=r.z+r.d-.14,seed+' '+JSON.stringify(o))
-      for(const p of occupied[o.room]) assert.ok(Math.abs(p.x-o.x)>=(p.w+o.w)/2 ||
-        Math.abs(p.z-o.z)>=(p.d+o.d)/2,seed+' '+JSON.stringify([p,o]))
-      occupied[o.room].push(o)
-    }
-    for(const b of w.bases)for(const o of occupied[b.room]){
-      assert.ok(Math.hypot(Math.max(0,Math.abs(b.x-o.x)-o.w/2),Math.max(0,Math.abs(b.z-o.z)-o.d/2))>=b.radius)
-    }
-    for(const a of w.anomalies){
-      if(a.item!==undefined)assert.equal(w.items[a.item].room,a.room)
-      if(a.obstacle!==undefined)assert.equal(w.obstacles[a.obstacle].room,a.room)
+test('geometry, contents, walking distance and references on 50 numeric seeds',()=>{
+  for(let seed=0;seed<50;seed++)verifyWorld(generate(seed))
+})
+test('door centres stay connected on published and historically failing seeds',()=>{
+  for(const seed of ['threshold','kelowna','echo-91',157,20,73,79,974]){
+    const w=generate(seed)
+    verifyWalkability(w,verifyWorld(w))
+  }
+})
+
+test('wide openings protect both edges and the space on either side',()=>{
+  // The former seed 79 case, kept as a geometry fixture even if IDs change.
+  const opening={x:-46,z:-24,width:3.8,axis:'x'}
+  const lounge={x:-47.29,z:-22.52,w:.98,d:2.36}
+  assert.ok(inDoorway([opening],lounge))
+  assert.ok(!inDoorway([{...opening,width:1.1}],lounge))
+  assert.ok(inDoorway([{...opening,x:-24,z:-46,axis:'z'}],
+    {x:-22.52,z:-47.29,w:2.36,d:.98}))
+  assert.ok(!inDoorway([opening],{...lounge,z:-20}))
+})
+
+test('passage widths and loop probability are independent of room order',()=>{
+  const kinds=generate(0).areas.map(a=>a.kind)
+  for(const a of kinds)for(const b of kinds)assert.deepEqual(passagePolicy(a,b),passagePolicy(b,a))
+})
+
+test('a crawl cannot shorten the walking route',()=>{
+  const rooms=[[0,0],[0,4],[4,4],[4,0]].map(([x,z],id)=>({id,x,z,w:4,d:4}))
+  const passages=[
+    {a:0,b:1,x:2,z:4},{a:1,b:2,x:4,z:6},{a:2,b:3,x:6,z:4},
+    {a:0,b:3,x:4,z:2,kind:'crawl'}
+  ]
+  walkDistances(rooms,passages,0)
+  assert.deepEqual(rooms.map(r=>r.distance),[0,4,8,12])
+  assert.equal(rooms[3].depth,1)
+})
+
+test('all furniture parts rotate together around the declared centre',()=>{
+  function parts(kind,turn){
+    const calls=[]
+    model((...args)=>calls.push(args),makeItem(kind,7,17,-29,turn))
+    assert.ok(calls.length>0)
+    return calls
+  }
+  const close=(a,b)=>assert.ok(Math.abs(a-b)<1e-8)
+  for(const k of Object.keys(sizes)){
+    const base=parts(k,0)
+    for(const turn of [1,2,3]){
+      const current=parts(k,turn)
+      assert.equal(current.length,base.length)
+      for(const [j,part] of current.entries()){
+        const original=base[j]
+        let x=original[0]-17,z=original[2]+29
+        for(let n=0;n<turn;n++) [x,z]=[z,-x]
+        close(part[0],x+17);close(part[2],z-29)
+        close(part[7],original[7]+turn*Math.PI/2)
+        assert.deepEqual(part.slice(3,7),original.slice(3,7))
+      }
     }
   }
 })
 
-// Sample clear space on a 20 cm grid, dilating obstacles by the agent radius.
-// This checks passability inside each room separately from graph reachability.
-test('door centres stay connected after furnishing the three illustrated worlds',()=>{
-  for(const seed of ['threshold','kelowna','echo-91']){
-    const w=generate(seed)
-    const solids=w.rooms.map(()=>[]),doors=w.rooms.map(()=>[])
-    for(const p of w.passages){doors[p.a].push(p);doors[p.b].push(p)}
-    for(const o of [...w.items,...w.obstacles])solids[o.room].push(o)
-    for(const r of w.rooms){
-      if(!solids[r.id].length) continue
-      const width=r.w*5+1,depth=r.d*5+1,grid=new Uint8Array(width*depth)
-      for(const obj of solids[r.id]){
-        const lo=Math.ceil((obj.x-r.x-obj.w/2-.259)*5),hi=Math.floor((obj.x-r.x+obj.w/2+.259)*5)
-        for(let z=Math.ceil((obj.z-r.z-obj.d/2-.259)*5);z<=(obj.z-r.z+obj.d/2+.259)*5;z++)
-          grid.fill(1,Math.max(0,lo)+z*width,Math.min(width,hi+1)+z*width)
-      }
-      const index=({x,z})=>Math.max(3,Math.min(width-4,(x-r.x)*5))+width*Math.max(3,Math.min(depth-4,(z-r.z)*5))
-      const q=[index(doors[r.id][0])]
-      const diagnostic=()=>JSON.stringify([seed,r,solids[r.id],doors[r.id]])
-      if(grid[q[0]])assert.fail(diagnostic())
-      grid[q[0]]=2
-      for(const pos of q){
-        const x=pos%width,z=Math.floor(pos/width)
-        function visit(j){if(!grid[j]){q.push(j);grid[j]=2}}
-        if(x>3)visit(pos-1)
-        if(x<width-4)visit(pos+1)
-        if(z>3)visit(pos-width)
-        if(z<depth-4)visit(pos+width)
-      }
-      for(const d of doors[r.id])if(grid[index(d)]!==2)assert.fail(diagnostic())
+test('the same partition can carry independent lamps on both faces',()=>{
+  const w=generate('threshold')
+  const sides=new Map()
+  for(const l of w.lamps.filter(l=>l.mount==='wall')){
+    if(!sides.has(l.wall))sides.set(l.wall,new Set())
+    sides.get(l.wall).add(l.room)
+  }
+  assert.ok([...sides.values()].some(rooms=>rooms.size===2))
+})
+
+test('blind doors reject props on the mat, low ceilings, pools and slopes',()=>{
+  function attempt({height=3,kind='common',slope=false,blocked=false,axis='x'}={}){
+    const horizontal=axis==='x'
+    const w={rooms:[{id:0,x:0,z:0,area:0,depth:.8,height}],areas:[{kind}],
+      walls:[{a:0,b:null,axis,height,length:6,x:horizontal?3:0,z:horizontal?0:3}],
+      items:blocked?[{room:0,x:horizontal?3:.8,z:horizontal?.8:3,w:.5,d:.5}]:[],
+      obstacles:[],lamps:[],anomalies:[]}
+    addBlindDoors(w,{doors:[[]],reserved:new Set(),slopes:new Set(slope?[0]:[])},{roll:()=>0})
+    return w.anomalies.length
+  }
+  for(const axis of ['x','z']){
+    assert.equal(attempt({axis}),1)
+    for(const condition of [{height:2.13},{kind:'pool'},{slope:true},{blocked:true}]){
+      assert.equal(attempt({axis,...condition}),0)
     }
   }
 })
