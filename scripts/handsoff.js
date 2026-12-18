@@ -43,5 +43,5 @@ console.log(`seed ${seed}, ${kitchens} kitchen(s) wanted, placed on day ${placed
 console.log('| Day | People | Rations | Morale | Cooked so far | Attacks | Starving | Kitchens |')
 console.log('|---|---|---|---|---|---|---|---|')
 for (const r of rows) console.log(`| ${r.day} | ${r.people} | ${r.rations}/${r.cap} | ${r.morale} | ${r.cooked} | ${r.attacks} | ${r.hungry} | ${r.kitchens} |`)
-console.log(s.phase === 'gameover' ? `GAME OVER on day ${(s.gameTime / 1440).toFixed(1)}: ${s.gameOverReason ?? ''}` : `SURVIVED ${days} days`)
+console.log(s.phase === 'gameover' ? `GAME OVER on day ${(s.gameTime / 1440).toFixed(1)}: morale hit 0 (${s.squad.filter(u => u.hunger >= 85).length} of ${s.squad.length} starving)` : `SURVIVED ${days} days`)
 process.exitCode = s.phase === 'gameover' ? 1 : 0

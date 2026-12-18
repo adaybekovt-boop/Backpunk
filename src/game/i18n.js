@@ -194,6 +194,8 @@ const EN = {
   'obj.warning': 'Something is coming. People are staying close to camp.',
   'obj.build': 'The squad works by itself. Press B to build: a kitchen first.',
   'obj.food': 'Food is running low. Set "Food first", send someone on a food trip, or build a kitchen.',
+  'obj.foodNoCook': 'Food is running low and a kitchen has no cook. Click it to send someone.',
+  'obj.foodKitchen': 'Food is running low. Set "Food first", send someone on a food trip, or build a second kitchen.',
 
   // Menu and settings
   'menu.resume': 'Resume', 'menu.resume.sub': 'Back to the expedition',
@@ -415,6 +417,8 @@ const RU = {
   'obj.warning': 'Что-то приближается. Люди держатся у лагеря.',
   'obj.build': 'Отряд работает сам. Нажмите B, чтобы строить: сначала кухню.',
   'obj.food': 'Еда на исходе. Включите «Сперва еда», отправьте кого-то за едой или постройте кухню.',
+  'obj.foodNoCook': 'Еда на исходе, а на кухне нет повара. Нажмите на неё, чтобы кого-то отправить.',
+  'obj.foodKitchen': 'Еда на исходе. Включите «Сперва еда», отправьте кого-то за едой или постройте вторую кухню.',
 
   'menu.resume': 'Продолжить', 'menu.resume.sub': 'Назад в экспедицию',
   'menu.continue': 'Продолжить', 'menu.new': 'Новая игра', 'menu.new.sub': 'Войти в новую часть Комплекса',

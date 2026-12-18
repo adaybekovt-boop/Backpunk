@@ -684,7 +684,11 @@ export function createUI(sim, handlers, { settings = { ...DEFAULT_SETTINGS }, so
     if (s.creatures.some(c => c.state === 'attack')) return ['creature', t('obj.creature'), true]
     if (s.threat.warned && !s.creatures.length) return ['creature', t('obj.warning'), true]
     if (s.creatures.length) return ['creature', t('obj.warning'), true]
-    if (s.phase === 'active' && s.stockpile.rations < s.squad.length && sim.daysOfFood() < 1) return ['food', t('obj.food'), true]
+    if (s.phase === 'active' && s.stockpile.rations < s.squad.length && sim.daysOfFood() < 1) {
+      const kitchens = s.structures.filter(st => st.built && buildingDef(st.kind).cook)
+      const key = !kitchens.length ? 'obj.food' : kitchens.some(k => sim.kitchenStatus(k) === 'noCook') ? 'obj.foodNoCook' : 'obj.foodKitchen'
+      return ['food', t(key), true]
+    }
     if (s.phase === 'active' && s.structures.length === 0 && s.gameTime > 9 * 60 + 30) return ['build', t('obj.build')]
     return null
   }
@@ -943,13 +947,20 @@ export function createUI(sim, handlers, { settings = { ...DEFAULT_SETTINGS }, so
       }
     }
 
+    // The building panel sits above the camp panel when they would overlap.
+    if (bsel) {
+      const dock = root.querySelector('#dock').getBoundingClientRect()
+      const shared = dock.right > innerWidth - 14 - 280 - 8
+      els.bpop.style.bottom = (shared ? Math.round(innerHeight - dock.top + 8) : 14) + 'px'
+    }
+
     // Status chip over every kitchen: cooking, cook on the way, no cook, stock full.
     const kitchens = active && project && !menuState ? s.structures.filter(st => st.built && buildingDef(st.kind).cook) : []
     while (els.kchips.children.length < kitchens.length) els.kchips.append(Object.assign(document.createElement('div'), { className: 'kchip' }))
     ;[...els.kchips.children].forEach((el, i) => {
       const st = kitchens[i]
       if (!st) { el.style.display = 'none'; return }
-      const p = project(st.x, st.z, 1.75)
+      const p = project(st.x, st.z, 1.2)
       if (!p.visible) { el.style.display = 'none'; return }
       const ks = sim.kitchenStatus(st), cook = st.cookId ? s.squad.find(u => u.id === st.cookId) : null
       const key = getLang() + ks + (cook?.id ?? '')

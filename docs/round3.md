@@ -41,8 +41,7 @@ People pick up food, building, salvage, haul and explore work by themselves, the
 | Bunks | 5 wood, 2 metal, 1 plastic | 4 beds, 2.2×, morale |
 | Workbench | 3 wood, 1 metal | Dismantling about 2× faster, +1 of the main material |
 | Pantry | 2 wood, 2 plastic | +15 food storage |
-| Grow bed | 3 wood, 2 plastic | +2.5 rations a day |
-| Stove | 2 metal, 1 parts | Meals fill more (80 instead of 70), small morale boost |
+| Kitchen | 3 wood, 2 metal, 1 parts | A cook makes about 6 rations per worked day (+15% per Hands level). Meals fill more (80 instead of 70), small morale boost. More than one allowed |
 | Lamp | 1 metal, 1 parts | 5 m of light: full work pace, slows creatures |
 | Noise jammer | 2 metal, 2 parts | Slows and hurts creatures within 9.5 m |
 | Radio post | 2 metal, 3 parts | Clear radio at any distance; only one allowed |
@@ -75,6 +74,39 @@ People pick up food, building, salvage, haul and explore work by themselves, the
 - The top bar shows `rations/cap` and "≈N days".
 - Food trips (E) bring back crates from far rooms, but take people away from camp.
 
+## Kitchen
+
+`kitchen` in `BUILDINGS` (`cook: 6` rations per in-game day of work) and `FOOD.COOK_SHIFT` (60 s).
+
+- Each kitchen takes one cook. Cooking counts as Food work: people take it on their own when Food is on, and it usually beats walking off for crates. An auto cook re-checks the camp's needs after each 60-second shift.
+- A cook stops to eat, sleep, when the stock is full, or at shift end. Ordered cooks stay until tired or hungry.
+- To send someone by hand, select the person, click the kitchen, then press "Send … to cook". This takes over from an auto cook.
+- Status shows on a chip above every kitchen, on hover, and in the kitchen panel: Cooking · name, name is on the way, No cook, or Idle · stock full. The burner under the pot glows while someone cooks. The low-food hint tells you when a kitchen has no cook.
+- Old saves drop any grow beds and stoves.
+
+Hands-off run on echo-91 (`node scripts/handsoff.js`; it places a kitchen once affordable and touches nothing else):
+
+seed echo-91, 1 kitchen(s) wanted, placed on day 0.45
+| Day | People | Rations | Morale | Cooked so far | Attacks | Starving | Kitchens |
+|---|---|---|---|---|---|---|---|
+| 1 | 5 | 7/10 | 100 | 1 | 0 | 0 | cooking |
+| 2 | 5 | 7/10 | 100 | 3 | 0 | 0 | cooking |
+| 3 | 5 | 7/10 | 100 | 7 | 0 | 0 | cooking |
+| 4 | 5 | 9/10 | 100 | 11 | 1 | 0 | cooking |
+| 5 | 5 | 8/10 | 100 | 14 | 1 | 0 | cooking |
+| 6 | 5 | 8/10 | 100 | 19 | 1 | 0 | cooking |
+| 7 | 5 | 9/10 | 100 | 25 | 1 | 0 | cooking |
+| 8 | 5 | 8/10 | 100 | 30 | 2 | 0 | cooking |
+| 9 | 5 | 6/10 | 100 | 34 | 2 | 0 | cooking |
+| 10 | 5 | 8/10 | 100 | 41 | 2 | 0 | cooking |
+| 11 | 5 | 10/10 | 100 | 44 | 2 | 0 | full |
+| 12 | 5 | 9/10 | 99 | 47 | 3 | 0 | cooking |
+| 13 | 5 | 9/10 | 99 | 49 | 3 | 0 | coming |
+| 14 | 5 | 8/10 | 100 | 52 | 3 | 0 | cooking |
+SURVIVED 14 days
+
+The same run with no kitchen (`--kitchens=0`): game over on day 8.7, morale hit 0 with all 5 starving. The tests now include a 14-day echo-91 run with a kitchen.
+
 ## Radio
 
 `RADIO`: people more than 28 m (by route) from the fire report by radio. Each report plays muttering and static (made with earshot, `assets/audio/radio_*.ogg`), shows a subtitle and a toast. Past 80 m without a radio post, the subtitle is garbled and the static gets louder.
@@ -91,6 +123,7 @@ Build command `npm run build`, output folder `dist`. The README has the details.
 
 - Build menu: `docs/round3/build-menu.jpg`, `docs/round3/build-menu-ru.jpg`
 - Radio notification: `docs/round3/radio-notification.jpg`, `docs/round3/radio-notification-ru.jpg`
+- Kitchen with its cook: `docs/round3/kitchen.jpg`, `docs/round3/kitchen-ru.jpg`. A second kitchen with no cook, and the Send button: `docs/round3/kitchen-send.jpg`
 
 ## Perf measured in the cloud container (software GPU, not your Mac)
 
