@@ -14,6 +14,9 @@ Screenshots of the main menu and the first minutes of play are in [docs/round2/]
 | Bottom panel | Five orders and three structures as large buttons with icon, name, hotkey and cost. A lit button is the selected person's current order; a dashed grey one is unavailable and its tooltip says why. |
 | Person card | Name, trait, hunger, tiredness, current activity. The squad row above it shows everyone's two bars and a red mark when someone is hungry or tired. |
 | Icons | 57 icons drawn for this game in one style ([src/game/icons.js](../src/game/icons.js)); every resource, order, structure and status uses one. |
+| People | Hazmat suits made for this game in Blender (hood, mask, filters, tape, gloves, boots, backpacks, tanks, lamps), about 15,000 triangles each, with clips idle, run, carry, work, plant-flag, plus sit, rest and defend. Six variants differ in suit tint, size and kit. Survivors sit hugging their knees beside a chem-light. |
+| Creature | A tall, starved, wire-limbed figure, also made in Blender, with idle, stalk and attack clips. |
+| Grade | Olive-yellow tint and denser haze toward the edge of the view, to match the reference frames; the whole-map view stays clear. |
 | Sound | Tube hum, room tone, distant noises, footsteps per floor type, campfire, interface clicks, creature cues. Four volume sliders in Settings. |
 
 ## Controls
@@ -37,11 +40,11 @@ Measured with `node scripts/fps.js` on this MacBook Pro (Apple M5 Pro, 24 GB) in
 
 | View | Display-limited | Limit removed (`--uncapped`) | Draw calls | Triangles |
 |---|---|---|---|---|
-| Camp close-up | FPS_A1 | FPS_A2 | DRAWS_A | TRIS_A |
-| Normal play zoom | FPS_B1 | FPS_B2 | DRAWS_B | TRIS_B |
-| Whole map | FPS_C1 | FPS_C2 | DRAWS_C | TRIS_C |
+| Camp close-up | 60 | 141 | 235 | 0.57 M |
+| Normal play zoom | 60 | 151 | 423 | 1.03 M |
+| Whole map | 60 | 93 | 3,561 | 9.3 M |
 
-The numbers come from a browser without a visible window. They were not measured on battery or with other apps loading the GPU.
+The display-limited column is what you see on the MacBook's display (60 Hz in this browser); the worst 1 % of frames took 16.8 ms in every view, so no frame was dropped. The other column shows the headroom. The whole-map view is the heaviest because it draws every room at once; it is only used for a glance at the map. The numbers come from a browser without a visible window. They were not measured on battery or with other apps loading the GPU.
 
 ## What was cut to keep it smooth
 
@@ -52,6 +55,7 @@ The numbers come from a browser without a visible window. They were not measured
 - **Pixel ratio capped at 2.** Settings offer Medium (1.5) and Low (1) for slower machines, and bloom and grain can be turned off.
 - **Fog of war is one small texture** read by every material, not geometry.
 - **Items are instanced per kind**, so a room of 20 desks is one draw per material.
+- **People share one model and four materials.** Each person is one skinned mesh with 17 bones; kit pieces are switched on per variant, not separate models. Textures are baked into the model at 1K.
 
 ## Not done, or not verified
 
