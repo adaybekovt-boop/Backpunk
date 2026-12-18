@@ -218,6 +218,19 @@ const STYLES = `
   #tag { position: absolute; transform: translate(-50%, -100%); padding: 3px 8px 3px 6px; border-radius: 3px; display: none; align-items: center; gap: 5px;
     background: rgba(12,11,8,.88); border: 1px solid var(--amber); color: var(--text); font: 600 12px var(--cond); letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; }
   #tag .ic { color: var(--amber); }
+  .kchip { position: absolute; transform: translate(-50%, -100%); padding: 2px 7px 2px 5px; border-radius: 3px; display: flex; align-items: center; gap: 5px; pointer-events: none;
+    background: rgba(12,11,8,.82); border: 1px solid var(--line2); color: var(--dim); font: 600 11px var(--cond); letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; }
+  .kchip i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+  .kchip.cooking { color: var(--green); border-color: rgba(147,214,163,.55); }
+  .kchip.cooking i { animation: kpulse 1.1s ease-in-out infinite; }
+  .kchip.noCook { color: var(--amber); border-color: rgba(233,192,90,.6); }
+  .kchip.coming { color: var(--blue); border-color: rgba(138,212,255,.5); }
+  @keyframes kpulse { 50% { opacity: .35; } }
+  #bpop .ks { display: flex; align-items: center; gap: 7px; font: 600 13px var(--cond); letter-spacing: .08em; text-transform: uppercase; }
+  #bpop .ks.cooking { color: var(--green); } #bpop .ks.noCook { color: var(--amber); } #bpop .ks.coming { color: var(--blue); } #bpop .ks.full { color: var(--dim); }
+  #bpop .kr { font-size: 12.5px; color: var(--text); }
+  #bpop .row2 .sbtn.go { margin-right: auto; display: inline-flex; align-items: center; gap: 5px; color: var(--amber); border-color: rgba(233,192,90,.5); }
+  #bpop .row2 .sbtn.go:hover { background: rgba(233,192,90,.16); }
   #tag:after { content: ''; position: absolute; left: 50%; bottom: -5px; margin-left: -4px; border: 4px solid transparent; border-top-color: var(--amber); border-bottom: 0; }
 
   /* Card additions */
@@ -335,8 +348,8 @@ const ORDERS = [
 export const ORDER_KEYS = Object.fromEntries(ORDERS.map(o => ['Key' + o.key, o.id]))
 const WORK_ICON = { food: 'food', build: 'build', salvage: 'dismantle', haul: 'carry', explore: 'map' }
 const SKILL_ICON = { work: 'traitWork', carry: 'carry', dark: 'eye', nerve: 'traitMorale' }
-const CAT_ICON = { defense: 'wall', rest: 'house', work: 'bench', food: 'growbed', light: 'radio' }
-const ACT_ICON = { idle: 'idle', hide: 'warn', setup: 'campfire', haul: 'carry', food: 'food', salvage: 'dismantle', build: 'build', explore: 'map',
+const CAT_ICON = { defense: 'wall', rest: 'house', work: 'bench', food: 'kitchen', light: 'radio' }
+const ACT_ICON = { idle: 'idle', hide: 'warn', setup: 'campfire', haul: 'carry', food: 'food', salvage: 'dismantle', build: 'build', explore: 'map', cook: 'kitchen',
   search: 'search', rescue: 'rescue', rest: 'rest', eat: 'rations', defend: 'defend', move: 'move' }
 export const buildingIcon = kind => kind
 
@@ -351,7 +364,7 @@ const costWords = cost => Object.entries(cost).map(([k, v]) => `${v} ${t('res.' 
 
 // What a building does, in one line.
 export function buildingDesc(def) {
-  const n = def.rest ?? def.foodCap ?? def.grow ?? def.light ?? def.jam ?? ''
+  const n = def.rest ?? def.foodCap ?? def.cook ?? def.light ?? def.jam ?? ''
   return t('b.' + def.kind + '.desc', { n })
 }
 
@@ -365,6 +378,7 @@ export function describeActivity(u, sim, world) {
     case 'haul':
       if (u.carryItem) return out('act.d.carry', { item: u.carryItem.kind }, u.carryItem.food ? 'food' : 'carry')
       return out('act.d.haul', { item: s.items[tk.itemIndex]?.kind ?? 'crate' })
+    case 'cook': return out(tk.phase === 'go' ? 'act.d.toKitchen' : 'act.d.cook')
     case 'dismantle': return out('act.d.salvage', { item: s.stockpile.items.find(i => i.id === tk.stashedId)?.kind ?? 'crate' })
     case 'build': return out('act.d.build', { kind: s.structures.find(st => st.id === tk.structureId)?.kind ?? 'wall' })
     case 'explore': return out('act.d.explore', { area: world.areas[world.rooms[tk.room]?.area]?.kind ?? 'common' })
@@ -444,6 +458,7 @@ export function createUI(sim, handlers, { settings = { ...DEFAULT_SETTINGS }, so
     <div id="fps" data-el="fps"></div>
     <div id="toasts" data-el="toasts"></div>
     <div id="subtitle" data-el="subtitle"></div>
+    <div id="kchips" data-el="kchips"></div>
     <div id="tag" data-el="tag"></div>
 
     <div id="left">
@@ -486,7 +501,7 @@ export function createUI(sim, handlers, { settings = { ...DEFAULT_SETTINGS }, so
     els = {
       clock: root.querySelector('#clock'), day: q('day'), time: q('time'), moraleNum: q('morale-num'), moraleBar: q('morale-bar'), morale: q('morale'),
       peopleNum: q('people-num'), food: q('food'), foodNum: q('food-num'), foodDays: q('food-days'),
-      objective: q('objective'), feed: q('feed'), fps: q('fps'), toasts: q('toasts'), subtitle: q('subtitle'), tag: q('tag'),
+      objective: q('objective'), feed: q('feed'), fps: q('fps'), toasts: q('toasts'), subtitle: q('subtitle'), tag: q('tag'), kchips: q('kchips'),
       roster: q('roster'), card: q('card'), camp: q('camp'), now: q('now'), stash: q('stash'), prio: q('prio'), presets: q('presets'), range: q('range'),
       build: q('build'), placing: q('placing'), bpop: q('bpop'), buildBtn: q('buildbtn'),
       tip: root.querySelector('#tip'), wtip: root.querySelector('#wtip'),
@@ -541,6 +556,7 @@ export function createUI(sim, handlers, { settings = { ...DEFAULT_SETTINGS }, so
     if (d.range) { sound?.ui('click'); sim.setRange(d.range); return }
     if (d.cat) { sound?.ui('click'); buildCat = d.cat; sig.build = null; return }
     if (d.place) { sound?.ui('confirm'); handlers.onPlace(d.place); return }
+    if (d.cook) { sound?.ui('confirm'); handlers.onCook?.(Number(d.cook)); return }
     if (d.remove) { sound?.ui('confirm'); handlers.onRemoveBuilding(Number(d.remove)); return }
     if (d.unitId) { sound?.ui('select'); handlers.onSelectUnit(d.unitId, false); return }
     if (d.menu) { sound?.ui(d.menu === 'settings' || d.menu === 'back' ? 'open' : 'start'); onMenu(d.menu); return }
@@ -861,7 +877,7 @@ export function createUI(sim, handlers, { settings = { ...DEFAULT_SETTINGS }, so
       const nothing = (summary.idle ?? 0) >= Math.max(2, s.squad.length - 1) && !s.creatures.length && s.range !== 'any'
       const nowSig = getLang() + JSON.stringify(summary) + nothing
       if (changed('now', nowSig)) {
-        const order = ['build', 'salvage', 'haul', 'food', 'explore', 'search', 'rescue', 'defend', 'eat', 'rest', 'move', 'hide', 'idle', 'setup']
+        const order = ['build', 'salvage', 'haul', 'cook', 'food', 'explore', 'search', 'rescue', 'defend', 'eat', 'rest', 'move', 'hide', 'idle', 'setup']
         els.now.innerHTML = order.filter(k => summary[k]).map(k => `<span ${tipAttr(t('act.' + k), '')}>${icon(ACT_ICON[k] ?? 'idle', 16)}${summary[k]}</span>`).join('') +
           (nothing ? `<span class="hint">${t('camp.nothing')}</span>` : '')
       }
@@ -900,19 +916,52 @@ export function createUI(sim, handlers, { settings = { ...DEFAULT_SETTINGS }, so
       }
     }
     const bsel = active && uiState.selectedBuildingId != null ? s.structures.find(x => x.id === uiState.selectedBuildingId) : null
-    const bSig = bsel ? [getLang(), bsel.id, bsel.built, Math.round(bsel.progress * 20), Math.round(bsel.hp / bsel.maxHp * 20)].join('|') : ''
+    const kst = bsel && buildingDef(bsel.kind).cook ? sim.kitchenStatus(bsel) : null
+    const cookUnit = kst && bsel.cookId ? s.squad.find(u => u.id === bsel.cookId) : null
+    const bSig = bsel ? [getLang(), bsel.id, bsel.built, Math.round(bsel.progress * 20), Math.round(bsel.hp / bsel.maxHp * 20), kst, cookUnit?.id, cookUnit?.mode, unit?.id, s.stockpile.rations].join('|') : ''
     if (changed('bpop', bSig)) {
       els.bpop.classList.toggle('open', Boolean(bsel))
       if (bsel) {
         const def = buildingDef(bsel.kind)
         const status = bsel.built ? t('build.done') : bsel.builderId ? t('build.progress', { n: Math.round(bsel.progress * 100) }) : bsel.progress > 0 ? t('build.progress', { n: Math.round(bsel.progress * 100) }) : t('build.waiting')
+        let kitchen = '', send = ''
+        if (kst && bsel.built) {
+          const who = cookUnit?.name ?? ''
+          kitchen = `<div class="ks ${kst}">${icon('kitchen', 18)}${t('kitchen.' + kst, { who })}</div>` +
+            `<div class="kr">${t('kitchen.rate', { n: Math.round(sim.kitchenRate(bsel, cookUnit ?? unit)) })}${kst === 'noCook' && !unit ? ' · ' + t('kitchen.hint') : ''}</div>`
+          const blocked = cookUnit && cookUnit.mode === 'order' && cookUnit !== unit
+          if (unit && cookUnit !== unit && !blocked) {
+            const body = t('kitchen.send.tip') + (cookUnit ? ' ' + t('kitchen.take', { who: cookUnit.name }) : '')
+            send = `<button class="sbtn go" data-cook="${bsel.id}" ${tipAttr(t('kitchen.send', { who: unit.name }), body)}>${icon('kitchen', 15)}${t('kitchen.send', { who: unit.name })}</button>`
+          }
+        }
         els.bpop.innerHTML = `<button class="ibtn close" data-act="close-building">${icon('close', 16)}</button>
-          <div class="bh">${icon(bsel.kind, 26)}${t('b.' + bsel.kind)}</div><div class="bs">${status}</div>
+          <div class="bh">${icon(bsel.kind, 26)}${t('b.' + bsel.kind)}</div>${kitchen || `<div class="bs">${status}</div>`}
           ${bsel.built ? `<div class="hp" ${tipAttr(t('build.hp', { n: Math.round(bsel.hp) }), '')}><i style="width:${Math.round(bsel.hp / bsel.maxHp * 100)}%"></i></div>` : ''}
           <div class="bd">${esc(buildingDesc(def))}</div>
-          <div class="row2"><button class="sbtn" data-remove="${bsel.id}" ${tipAttr(t('build.remove'), t('build.remove.tip'))}>${t('build.remove')}</button></div>`
+          <div class="row2">${send}<button class="sbtn" data-remove="${bsel.id}" ${tipAttr(t('build.remove'), t('build.remove.tip'))}>${t('build.remove')}</button></div>`
       }
     }
+
+    // Status chip over every kitchen: cooking, cook on the way, no cook, stock full.
+    const kitchens = active && project && !menuState ? s.structures.filter(st => st.built && buildingDef(st.kind).cook) : []
+    while (els.kchips.children.length < kitchens.length) els.kchips.append(Object.assign(document.createElement('div'), { className: 'kchip' }))
+    ;[...els.kchips.children].forEach((el, i) => {
+      const st = kitchens[i]
+      if (!st) { el.style.display = 'none'; return }
+      const p = project(st.x, st.z, 1.75)
+      if (!p.visible) { el.style.display = 'none'; return }
+      const ks = sim.kitchenStatus(st), cook = st.cookId ? s.squad.find(u => u.id === st.cookId) : null
+      const key = getLang() + ks + (cook?.id ?? '')
+      if (el.dataset.key !== key) {
+        el.dataset.key = key
+        el.className = 'kchip ' + ks
+        el.innerHTML = `<i></i>${esc(t('kitchen.' + ks, { who: cook?.name ?? '' }))}`
+      }
+      el.style.display = 'flex'
+      el.style.left = Math.round(p.x) + 'px'
+      el.style.top = Math.round(p.y) + 'px'
+    })
 
     // Name tag over the selected person
     if (unit && project && !menuState) {

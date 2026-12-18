@@ -116,6 +116,7 @@ const ui = createUI(sim, {
   onSkill: skill => sim.spendSkill(uiState.selectedUnitId, skill),
   onPlace: startPlacing,
   onRemoveBuilding(id) { sim.removeBuilding(id); uiState.selectedBuildingId = null },
+  onCook(kitchenId) { const id = uiState.selectedUnitId; if (!id || !sim.commandCook(id, kitchenId)) sound.ui('deny') },
   onAction(act) {
     if (act === 'build') toggleBuildMenu()
     else if (act === 'rotate') rotatePlacing()
@@ -304,7 +305,9 @@ function updateHover(clientX, clientY) {
   } else if (hit?.kind === 'building') {
     const st = hit.entity, f = sim.footprint(st.kind, st.turn)
     uiState.hoverEntity = { x: st.x, z: st.z, radius: Math.max(f.w, f.d) * 0.62, color: '#8ad4ff' }
-    uiState.tooltip = { icon: st.kind, title: t('b.' + st.kind), hint: t('tip.building.hint') }
+    const cook = st.built && sim.buildings.find(b => b.kind === st.kind).cook ? sim.kitchenStatus(st) : null
+    const cookName = st.cookId ? sim.state.squad.find(u => u.id === st.cookId)?.name ?? '' : ''
+    uiState.tooltip = { icon: st.kind, title: t('b.' + st.kind), body: cook ? t('kitchen.' + cook, { who: cookName }) : undefined, hint: t('tip.building.hint') }
   } else if (hit?.kind === 'item') {
     const it = hit.entity
     uiState.hoverEntity = { x: it.x, z: it.z, radius: Math.max(0.7, Math.max(it.w, it.d) * 0.72), color: '#ffe078' }

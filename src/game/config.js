@@ -166,10 +166,10 @@ export function salvageYield(item) {
 // size: footprint in metres before rotation; effects are read by the simulation (sim.js).
 //   defense: hit points the creature has to tear through
 //   beds: people who can sleep in it; rest: how much faster they recover there
-//   foodCap: extra rations the stock can hold; meal: hunger a meal takes away (stove)
+//   foodCap: extra rations the stock can hold; meal: hunger a meal takes away (kitchen)
 //   bench: dismantling speed and one extra material per item; light: lamp radius (m)
 //   jam: jammer radius (m); radio: a radio post (contact at any distance, survivor calls)
-//   grow: rations a grow bed adds to the stock per day
+//   cook: rations a kitchen makes per in-game day while one person works in it (Hands skill adds to it)
 export const BUILDINGS = Object.freeze([
   { kind: 'wall', cat: 'defense', cost: { wood: 2 }, time: 2.2, size: [1.9, 0.9], hp: 90, defense: true },
   { kind: 'cratewall', cat: 'defense', cost: { wood: 3, metal: 1 }, time: 3.2, size: [2.1, 0.9], hp: 160, defense: true },
@@ -179,8 +179,7 @@ export const BUILDINGS = Object.freeze([
   { kind: 'bunks', cat: 'rest', cost: { wood: 5, metal: 2, plastic: 1 }, time: 4.6, size: [2.4, 1.2], hp: 140, beds: 4, rest: 2.2, morale: 0.1 },
   { kind: 'bench', cat: 'work', cost: { wood: 3, metal: 1 }, time: 2.8, size: [1.8, 1.0], hp: 90, bench: true },
   { kind: 'pantry', cat: 'food', cost: { wood: 2, plastic: 2 }, time: 2.6, size: [1.6, 0.8], hp: 80, foodCap: 15 },
-  { kind: 'growbed', cat: 'food', cost: { wood: 3, plastic: 2 }, time: 3.0, size: [1.8, 0.9], hp: 70, grow: 2.5 },
-  { kind: 'stove', cat: 'food', cost: { metal: 2, parts: 1 }, time: 2.6, size: [1.0, 1.0], hp: 80, meal: 80, morale: 0.04 },
+  { kind: 'kitchen', cat: 'food', cost: { wood: 3, metal: 2, parts: 1 }, time: 3.4, size: [2.0, 1.0], hp: 100, cook: 6, meal: 80, morale: 0.04 },
   { kind: 'lamp', cat: 'light', cost: { metal: 1, parts: 1 }, time: 1.6, size: [0.8, 0.8], hp: 50, light: 5 },
   { kind: 'jammer', cat: 'light', cost: { metal: 2, parts: 2 }, time: 2.6, size: [1.0, 1.0], hp: 80, jam: 9.5 },
   { kind: 'radio', cat: 'light', cost: { metal: 2, parts: 3 }, time: 3.6, size: [1.6, 1.0], hp: 90, radio: true, unique: true }
@@ -206,11 +205,12 @@ export const CAMP_RADIUS = 11 // metres from the fire where buildings can go
 export const FOOD = Object.freeze({
   MEALS: [7 * 60, 19 * 60],   // minutes of the day
   BASE_CAP: 10,               // rations the stock holds without a pantry
-  MEAL: 70,                   // hunger one ration takes away (a stove makes it more)
+  MEAL: 70,                   // hunger one ration takes away (a kitchen makes it more)
   MEAL_FROM: 35,              // at a meal, people this hungry eat: about one ration a person a day
   SNACK_AT: 75,               // between meals someone this hungry eats anyway
   HUNGER_PER_SEC: 0.26,       // at 1x: a full day (240 s) without food reaches ~62
-  STARVING: 85
+  STARVING: 85,
+  COOK_SHIFT: 60              // seconds at 1x an auto cook works before looking at the camp's needs again
 })
 
 // Skills: one point per level, spent on the person card. XP comes from work, carrying and trips.

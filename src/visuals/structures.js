@@ -15,7 +15,7 @@ import {lit} from '../render/lighting.js'
 import {claimLight} from './campfire.js'
 
 // glb: an authored base model (optional). extras: [stage, model id, [x,y,z], [rx,ry,rz], scale] placed with the
-// model's base centre at x,y,z. Ids starting with @ are small procedural parts (@fungus, @led).
+// model's base centre at x,y,z. Ids starting with @ are small procedural parts (@pot, @led).
 const P=Math.PI
 const DEF={
   wall:{glb:'barricade',extras:[
@@ -69,17 +69,13 @@ const DEF={
     [2,'metal_jerrycan_green',[.35,1.02,.02],[0,.2,0],.9],
     [3,'Barrel_01',[.95,0,.12],[0,.4,0],.75],
   ]},
-  growbed:{extras:[
-    [0,'wooden_crate_02',[-.45,0,0],[0,P/2,0],.85],
-    [0,'wooden_crate_02',[.47,0,0],[0,P/2,0],.85],
-    [2,'@fungus',[-.45,.4,0],[0,0,0],1],
-    [3,'@fungus',[.47,.4,0],[0,1.3,0],1],
-    [3,'wooden_lantern_01',[.95,0,.35],[0,.4,0],.75],
-  ]},
-  stove:{extras:[
-    [0,'electric_stove',[0,0,0],[0,0,0],1],
-    [2,'metal_jerrycan_green',[.42,0,.18],[0,-.5,0],.9],
-    [3,'cardboard_box_01',[-.4,0,.2],[0,.5,0],.75],
+  kitchen:{extras:[
+    [0,'metal_office_desk',[-.28,0,-.02],[0,0,0],.7],
+    [0,'electric_stove',[.72,0,-.04],[0,0,0],1],
+    [1,'plastic_container',[-.62,.55,-.06],[0,.15,0],.55],
+    [2,'@pot',[.72,.86,.02],[0,0,0],1],
+    [2,'cardboard_box_01',[-.05,.55,-.04],[0,-.3,0],.6],
+    [3,'metal_jerrycan_green',[.25,0,.42],[0,.8,0],.85],
   ]},
   lamp:{extras:[
     [0,'tripod',[0,0,0],[0,0,0],1],
@@ -112,32 +108,22 @@ const flameGeometry=new THREE.SphereGeometry(.035,10,8).scale(1,1.5,1)
 
 const m4=new THREE.Matrix4(),q=new THREE.Quaternion(),e3=new THREE.Euler()
 
-// Pale glowing fungus on a grow tray, and the radio's signal light.
-let fungusParts=null,ledParts=null
+// The kitchen's cooking pot, and the radio's signal light.
+let potParts=null,ledParts=null
 function procedural(id){
   if(id==='@led'){
     ledParts??=[{geometry:new THREE.SphereGeometry(.03,10,8),material:status.off,matrix:new THREE.Matrix4(),glow:status}]
     return ledParts
   }
-  if(!fungusParts){
-    const cap=lit(new THREE.MeshStandardMaterial({color:'#d9e6b0',emissive:'#9fd86a',emissiveIntensity:.55,roughness:.7}),{key:'fungus'})
-    const stem=lit(new THREE.MeshStandardMaterial({color:'#cfc4a2',roughness:.9}),{key:'fungus-stem'})
-    const soil=lit(new THREE.MeshStandardMaterial({color:'#2a2117',roughness:1}),{key:'soil'})
-    const caps=[],stems=[]
-    let r=7
-    const rnd=()=>((r=(r*16807)%2147483647)/2147483647)
-    for(let i=0;i<14;i++){
-      const x=(rnd()-.5)*.95,z=(rnd()-.5)*.32,h=.05+rnd()*.12,c=.035+rnd()*.05
-      stems.push(new THREE.CylinderGeometry(.012,.016,h,6).translate(x,h/2,z))
-      caps.push(new THREE.SphereGeometry(c,10,6,0,P*2,0,P/2).scale(1,.55,1).translate(x,h,z))
-    }
-    fungusParts=[
-      {geometry:new THREE.BoxGeometry(1.08,.04,.42).translate(0,-.02,0),material:soil,matrix:new THREE.Matrix4()},
-      {geometry:mergeGeometries(stems),material:stem,matrix:new THREE.Matrix4()},
-      {geometry:mergeGeometries(caps),material:cap,matrix:new THREE.Matrix4()},
+  if(!potParts){
+    const metal=lit(new THREE.MeshStandardMaterial({color:'#4a4640',metalness:.6,roughness:.45}),{key:'pot'})
+    potParts=[
+      {geometry:new THREE.CylinderGeometry(.12,.11,.13,20).translate(0,.065,0),material:metal,matrix:new THREE.Matrix4()},
+      {geometry:mergeGeometries([new THREE.CylinderGeometry(.125,.125,.012,20).translate(0,.136,0),new THREE.SphereGeometry(.02,8,6).translate(0,.15,0),
+        new THREE.BoxGeometry(.06,.015,.02).translate(.15,.1,0),new THREE.BoxGeometry(.06,.015,.02).translate(-.15,.1,0)]),material:metal,matrix:new THREE.Matrix4()},
     ]
   }
-  return fungusParts
+  return potParts
 }
 // Stages for one kind: [{pivot, meshes:[{geometry,material,matrix,glow}]}], matrices in the structure's frame.
 const stageCache=new Map()
@@ -257,13 +243,26 @@ export function createStructure(kind,{ghost=false}={}){
     root.add(pulse)
   }
 
+  // The kitchen's burner glows under the pot while someone cooks.
+  let burner=null
+  if(kind==='kitchen'&&!ghost){
+    burner=new THREE.Mesh(new THREE.RingGeometry(.09,.17,24).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({color:'#ff7a2e',transparent:true,opacity:.9,depthWrite:false,toneMapped:false}))
+    burner.position.set(.72,.868,.02)
+    burner.visible=false
+    root.add(burner)
+  }
+
   // A built lamp lights the floor around it.
   let light=null
   const wp=new THREE.Vector3()
   function dispose(){light?.release();light=null}
 
   let shown=-1
-  function setProgress(progress,built,time=0){
+  function setProgress(progress,built,time=0,active=false){
+    if(burner){
+      burner.visible=built&&active
+      if(burner.visible)burner.material.opacity=.75+.15*Math.sin(time*11.3)+.1*Math.sin(time*27.1)
+    }
     if(kind==='lamp'&&built&&!ghost){
       light??=claimLight()
       if(light){

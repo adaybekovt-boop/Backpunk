@@ -246,6 +246,10 @@ export function createSimulation(world, { onEvent = () => {} } = {}) {
       const st = state.structures.find(s => s.id === t.bedId)
       if (st) st.sleepers = st.sleepers.filter(id => id !== unit.id)
     }
+    if (t.kitchenId != null) {
+      const st = state.structures.find(s => s.id === t.kitchenId)
+      if (st && st.cookId === unit.id) { st.cookId = null; st.cooking = false }
+    }
   }
   function setTask(unit, task, mode = unit.mode) {
     release(unit)
@@ -429,6 +433,9 @@ export function createSimulation(world, { onEvent = () => {} } = {}) {
     if (type === 'food' || type === 'haul') {
       const wantFood = type === 'food'
       if (wantFood && state.stockpile.rations >= foodCap()) return null
+      // A free kitchen near the fire beats a walk: one cook per kitchen.
+      const kitchen = wantFood && freeKitchen(unit)
+      if (kitchen) return { type: 'cook', kitchenId: kitchen.id, phase: 'go', cost: Math.hypot(kitchen.x - unit.x, kitchen.z - unit.z) * 0.3 }
       // Short of food, people go as far as it takes; food in a fridge or kitchen counts too.
       const range = wantFood && foodLow() ? Infinity : rangeLimit
       let best = null, bs = Infinity
@@ -451,6 +458,28 @@ export function createSimulation(world, { onEvent = () => {} } = {}) {
     }
     return null
   }
+  function freeKitchen(unit) {
+    let best = null, bd = Infinity
+    for (const st of built('cook')) {
+      if (st.cookId) continue
+      const d = Math.hypot(st.x - unit.x, st.z - unit.z)
+      if (d < bd) { bd = d; best = st }
+    }
+    return best
+  }
+  // What a kitchen is doing, for the interface: building, cooking, coming (cook on the way), full, noCook.
+  function kitchenStatus(st) {
+    if (!st.built) return 'building'
+    if (state.stockpile.rations >= foodCap()) return 'full'
+    if (st.cookId) return st.cooking ? 'cooking' : 'coming'
+    return 'noCook'
+  }
+  // Rations a day this kitchen makes with this person cooking (or an untrained cook).
+  function kitchenRate(st, unit = null) {
+    const def = buildingDef(st.kind)
+    return def.cook * (unit ? unit.workMult * (1 + unit.skills.work * SKILL_EFFECT.work) : 1)
+  }
+  const mealOpenFor = unit => state.meal.last !== null && state.gameTime - state.meal.last < 120 && !state.meal.served.includes(unit.id)
   function jobDistance(job) {
     if (job.type === 'haul') return baseDistance(items[job.itemIndex].room)
     if (job.type === 'explore') return baseDistance(job.room)
@@ -492,7 +521,17 @@ export function createSimulation(world, { onEvent = () => {} } = {}) {
     } else if (job.type === 'explore') {
       const r = world.rooms[job.room]
       goTo(unit, r.x + r.w / 2, r.z + r.d / 2, r.id)
+    } else if (job.type === 'cook') {
+      goToKitchen(unit, job)
     }
+  }
+  function goToKitchen(unit, task) {
+    const st = state.structures.find(s => s.id === task.kitchenId)
+    st.cookId = unit.id
+    st.cooking = false
+    task.shift = 0
+    const spot = workSpot(st)
+    goTo(unit, spot.x, spot.z, st.room)
   }
 
   function startEat(unit) {
@@ -517,7 +556,7 @@ export function createSimulation(world, { onEvent = () => {} } = {}) {
   // What an auto person does next. Needs first, then the most wanted work.
   function think(unit) {
     if (state.phase !== 'active') return
-    const mealOpen = state.meal.last !== null && state.gameTime - state.meal.last < 120 && !state.meal.served.includes(unit.id)
+    const mealOpen = mealOpenFor(unit)
     if (state.stockpile.rations > 0 && (unit.hunger >= FOOD.SNACK_AT || (mealOpen && unit.hunger > FOOD.MEAL_FROM))) return startEat(unit)
     if (unit.tiredness >= 75) return startRest(unit)
     // A long trip starts fed and rested.
@@ -527,9 +566,10 @@ export function createSimulation(world, { onEvent = () => {} } = {}) {
     const alert = state.threat.warned || state.creatures.length > 0
     for (let lvl = 3; lvl >= 1 && !best; lvl--) {
       for (const type of WORK_TYPES) {
-        if (alert && type !== 'build' && type !== 'salvage') continue
+        if (alert && type !== 'build' && type !== 'salvage' && type !== 'food') continue
         if (workLevel(type) !== lvl) continue
         const job = findJob(unit, type)
+        if (alert && job && job.type !== 'cook' && type === 'food') continue
         if (job && !fresh && jobDistance(job) > CAMP_RADIUS * 2) continue
         if (job && (!best || job.cost < best.cost)) best = job
       }
@@ -642,6 +682,19 @@ export function createSimulation(world, { onEvent = () => {} } = {}) {
     const target = creatureId != null ? state.creatures.find(c => c.id === creatureId) : state.creatures[0]
     if (!target) return false
     return order(unitId, { type: 'defend', creatureId: target.id }, u => goTo(u, target.x, target.z, target.room))
+  }
+  // Cook: work the given kitchen (or the nearest one), taking over from an auto cook if need be.
+  function commandCook(unitId, kitchenId = null) {
+    const unit = getUnit(unitId)
+    if (!canOrder(unit)) return false
+    const kitchens = built('cook')
+    let st = kitchenId != null ? kitchens.find(k => k.id === kitchenId) : null
+    if (kitchenId == null) st = freeKitchen(unit) ?? kitchens.find(k => getUnit(k.cookId)?.mode === 'auto') ?? null
+    if (!st) return false
+    if (st.cookId === unit.id) { unit.mode = 'order'; return true }
+    const other = st.cookId && getUnit(st.cookId)
+    if (other) { if (other.mode === 'order') return false; endTask(other) }
+    return order(unitId, { type: 'cook', kitchenId: st.id, phase: 'go' }, u => goToKitchen(u, u.task))
   }
   // Back to camp work at once.
   function commandAuto(unitId) {
@@ -847,8 +900,8 @@ export function createSimulation(world, { onEvent = () => {} } = {}) {
         if (unit.workTimer < 1.6) return
         if (state.stockpile.rations > 0) {
           state.stockpile.rations--
-          const stove = built('meal')[0]
-          unit.hunger = Math.max(0, unit.hunger - (stove ? buildingDef(stove.kind).meal : FOOD.MEAL))
+          const kitchen = built('meal')[0]
+          unit.hunger = Math.max(0, unit.hunger - (kitchen ? buildingDef(kitchen.kind).meal : FOOD.MEAL))
           unit.ateAt = state.gameTime
           state.stats.meals++
           if (state.meal.last !== null && state.gameTime - state.meal.last < 120) state.meal.served.push(unit.id)
@@ -946,6 +999,29 @@ export function createSimulation(world, { onEvent = () => {} } = {}) {
         emit('craft', { unitId: unit.id, kind: st.kind, structureId: st.id })
         if (buildingDef(st.kind).radio) { state.radioPostAt = state.gameTime; notify('note.radioPost', {}, { tone: 'good', icon: 'radio' }) }
         endTask(unit)
+        return
+      }
+      case 'cook': {
+        const st = state.structures.find(s => s.id === task.kitchenId)
+        if (!st || !st.built || st.cookId !== unit.id) { endTask(unit); return }
+        if (task.phase === 'go') { if (walk()) task.phase = 'cooking'; return }
+        // Stop for food, sleep, a full stock or, on camp work, at the end of a shift.
+        const hungry = state.stockpile.rations > 0 && (unit.hunger >= FOOD.SNACK_AT || (mealOpenFor(unit) && unit.hunger > FOOD.MEAL_FROM))
+        const shiftOver = unit.mode === 'auto' && task.shift >= FOOD.COOK_SHIFT
+        if (hungry || unit.tiredness >= 75 || state.stockpile.rations >= foodCap() || shiftOver) { endTask(unit); return }
+        unit.facing = Math.atan2(st.x - unit.x, st.z - unit.z)
+        unit.animation = ANIMATIONS.WORK
+        st.cooking = true
+        task.shift += dt
+        const starving = unit.hunger >= FOOD.STARVING ? 0.7 : 1
+        st.cooked = (st.cooked ?? 0) + kitchenRate(st, unit) * starving * dt * CLOCK.GAME_MINUTES_PER_REAL_SEC / DAY
+        gainXp(unit, dt * 0.8)
+        if (st.cooked >= 1) {
+          st.cooked -= 1
+          state.stockpile.rations = Math.min(foodCap(), state.stockpile.rations + 1)
+          state.stats.cooked = (state.stats.cooked ?? 0) + 1
+          emit('cooked', { unitId: unit.id, structureId: st.id })
+        }
         return
       }
       case 'explore': {
@@ -1169,21 +1245,6 @@ export function createSimulation(world, { onEvent = () => {} } = {}) {
     emit('survivor-found', { survivorIndex: unknown.index })
   }
 
-  // Grow beds: fungus trays that slowly add rations.
-  function updateGrowth(dt) {
-    if (state.phase !== 'active') return
-    for (const st of state.structures) {
-      const g = st.built && buildingDef(st.kind).grow
-      if (!g) continue
-      st.grown = (st.grown ?? 0) + g * dt * CLOCK.GAME_MINUTES_PER_REAL_SEC / DAY
-      if (st.grown >= 1 && state.stockpile.rations < foodCap()) {
-        st.grown -= 1
-        state.stockpile.rations++
-        emit('grow', { structureId: st.id })
-      } else if (st.grown > 1) st.grown = 1
-    }
-  }
-
   function updateMorale(dt) {
     if (state.phase !== 'active' || !state.base) return
     let delta = MORALE_STUB.CAMPFIRE_GAIN_PER_SEC
@@ -1214,7 +1275,6 @@ export function createSimulation(world, { onEvent = () => {} } = {}) {
     for (const unit of [...state.squad]) updateUnit(unit, dt)
     updateCreatures(dt)
     updateRadioPost()
-    updateGrowth(dt)
     updateMorale(dt)
   }
 
@@ -1233,6 +1293,7 @@ export function createSimulation(world, { onEvent = () => {} } = {}) {
     if (!t || t === 'idle') return 'idle'
     if (t === 'haul') return u.carryItem?.food || items[u.task.itemIndex]?.food ? 'food' : 'haul'
     if (t === 'dismantle') return 'salvage'
+    if (t === 'cook') return 'cook'
     if (t === 'plant-flag' || t === 'setup-camp') return 'setup'
     return t
   }
@@ -1256,6 +1317,8 @@ export function createSimulation(world, { onEvent = () => {} } = {}) {
       state[key] = copy[key]
     }
     state.exploredRooms = new Set(copy.exploredRooms)
+    // Buildings that no longer exist (grow bed, stove from older saves) are dropped.
+    state.structures = state.structures.filter(st => buildingDef(st.kind))
     baseDist = null
     rebuildSolids()
     world.rooms.forEach(r => nav.invalidateRoom(r.id))
@@ -1265,9 +1328,9 @@ export function createSimulation(world, { onEvent = () => {} } = {}) {
   return {
     state, nav, step, serialize, restore, selectBase, setSpeed, togglePause, canAfford,
     canPlace, placeBuilding, removeBuilding,
-    commandMove, commandScavenge, commandFoodTrip, commandSearch, commandRescue, commandRest, commandDefend, commandAuto,
+    commandMove, commandScavenge, commandFoodTrip, commandSearch, commandRescue, commandRest, commandDefend, commandAuto, commandCook,
     setPriority, setPreset, setRange, spendSkill,
-    spawnCreature, campSummary, activityKind, daysOfFood, foodCap, baseDistance, isLit,
+    spawnCreature, campSummary, activityKind, daysOfFood, foodCap, baseDistance, isLit, kitchenStatus, kitchenRate,
     footprint, buildings: BUILDINGS
   }
 }

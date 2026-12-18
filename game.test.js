@@ -119,6 +119,64 @@ test('left alone for ten days the camp feeds itself and sees only a few attacks'
   assert.ok(s.squad.some(u => u.level > 0), 'people learn from work')
 })
 
+function placeNearFire(sim, kind) {
+  const s = sim.state
+  for (let i = 0; i < 160; i++) {
+    const a = i * 0.61, r = 2.4 + (i % 8) * 0.9
+    for (const turn of [0, 1]) {
+      const res = sim.placeBuilding(kind, s.base.fireX + Math.cos(a) * r, s.base.fireZ + Math.sin(a) * r, turn)
+      if (res.ok) return s.structures.find(st => st.id === res.id)
+    }
+  }
+  return null
+}
+
+test('a kitchen gets a cook on its own, can be staffed by hand, and a better cook makes more', () => {
+  const sim = createSimulation(generate('echo-91'))
+  const s = sim.state
+  sim.selectBase(0)
+  assert.ok(tickUntil(sim, () => s.phase === 'active', 120))
+  s.stockpile.rations = 0
+  assert.ok(tickUntil(sim, () => sim.canAfford(sim.buildings.find(b => b.kind === 'kitchen').cost), 300), 'materials for a kitchen come in')
+  const k = placeNearFire(sim, 'kitchen')
+  assert.ok(k, 'a kitchen fits near the fire')
+  assert.equal(sim.kitchenStatus(k), 'building')
+  assert.ok(tickUntil(sim, () => k.built, 200), 'the squad builds it')
+  assert.ok(tickUntil(sim, () => sim.kitchenStatus(k) === 'cooking', 120), 'someone starts cooking without an order')
+  assert.ok(tickUntil(sim, () => (s.stats.cooked ?? 0) >= 1, 200), 'it makes rations')
+
+  // A second kitchen is allowed; send a chosen person to it by hand.
+  s.stockpile.materials.wood += 10; s.stockpile.materials.metal += 10; s.stockpile.materials.parts += 5
+  const k2 = placeNearFire(sim, 'kitchen')
+  assert.ok(k2, 'a second kitchen can be placed')
+  assert.ok(tickUntil(sim, () => k2.built, 300))
+  const chosen = s.squad.find(u => u.id !== k.cookId && u.id !== k2.cookId)
+  assert.equal(sim.commandCook(chosen.id, k2.id), true)
+  assert.equal(chosen.mode, 'order')
+  assert.equal(k2.cookId, chosen.id)
+  assert.ok(tickUntil(sim, () => chosen.task?.type === 'cook' && chosen.task.phase === 'cooking', 60), 'the chosen cook gets to work')
+
+  // Hands skill makes a better cook.
+  const base = sim.kitchenRate(k, { workMult: 1, skills: { work: 0 } })
+  assert.ok(sim.kitchenRate(k, { workMult: 1, skills: { work: 2 } }) > base * 1.25)
+
+  // A full stock leaves the kitchen idle.
+  s.stockpile.rations = sim.foodCap()
+  assert.equal(sim.kitchenStatus(k), 'full')
+})
+
+test('on the food-poor map a hands-off camp with a kitchen lasts two weeks', () => {
+  const sim = createSimulation(generate('echo-91'))
+  const s = sim.state
+  sim.selectBase(0)
+  while (s.gameTime < 14 * 1440 && s.phase !== 'gameover') {
+    if (s.phase === 'active' && !s.structures.length && sim.canAfford(sim.buildings.find(b => b.kind === 'kitchen').cost)) placeNearFire(sim, 'kitchen')
+    sim.step(0.25)
+  }
+  assert.equal(s.phase, 'active', 'the camp is still alive on day 14')
+  assert.ok(s.stats.cooked > 20, `cooked: ${s.stats.cooked}`)
+})
+
 test('a saved game restores into a fresh simulation and plays on identically', () => {
   const world = generate('threshold')
   const a = createSimulation(world)

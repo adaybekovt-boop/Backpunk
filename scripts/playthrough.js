@@ -83,28 +83,28 @@ try {
   await page.waitForTimeout(300)
   await page.screenshot({ path: `${outDir}/04-camp-working.png` })
 
-  // 5. Build menu (B), food tab, grow bed
+  // 5. Build menu (B), food tab, kitchen
   await page.waitForFunction(() => window.backpunk.sim.canAfford({ wood: 3, plastic: 2 }), null, { timeout: 120000 * SLOW })
   await page.evaluate(() => window.backpunk.sim.setSpeed(1))
   await page.keyboard.press('KeyB')
   await page.click('[data-cat="food"]')
   await page.waitForTimeout(250)
   await page.screenshot({ path: `${outDir}/05-build-menu.png` })
-  await page.click('[data-place="growbed"]')
+  await page.click('[data-place="kitchen"]')
   const spot = await page.evaluate(() => {
     const { sim, cam } = window.backpunk, b = sim.state.base
     for (let a = 0; a < 80; a++) {
       const r = 2.6 + (a % 6) * 0.8, x = Math.round((b.fireX + Math.cos(a * 0.6) * r) * 4) / 4, z = Math.round((b.fireZ + Math.sin(a * 0.6) * r) * 4) / 4
-      if (sim.canPlace('growbed', x, z, 0).ok) return cam.worldToScreen(x, z, 0)
+      if (sim.canPlace('kitchen', x, z, 0).ok) return cam.worldToScreen(x, z, 0)
     }
     return null
   })
-  if (!spot) throw new Error('No room for a grow bed near the fire')
+  if (!spot) throw new Error('No room for a kitchen near the fire')
   await page.mouse.move(spot.x, spot.y)
   await page.waitForTimeout(250)
   await page.screenshot({ path: `${outDir}/06-placing.png` })
   await page.mouse.click(spot.x, spot.y)
-  if (await page.evaluate(() => window.backpunk.sim.state.structures.length) !== 1) throw new Error('The grow bed was not placed')
+  if (await page.evaluate(() => window.backpunk.sim.state.structures.length) !== 1) throw new Error('The kitchen was not placed')
   await page.evaluate(() => window.backpunk.sim.setSpeed(4))
   await page.waitForFunction(() => window.backpunk.sim.state.stats.structuresBuilt >= 1, null, { timeout: 60000 * SLOW })
 

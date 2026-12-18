@@ -247,7 +247,7 @@ export function createGameRenderer(world, sim, camCtrl, { canvas, assets = creat
         actorLayer.add(v.root)
         structureVisuals.set(st.id, v)
       }
-      v.setProgress(st.progress, st.built, actorTime)
+      v.setProgress(st.progress, st.built, actorTime, st.cooking === true)
     }
     for (const [id, v] of structureVisuals.entries()) {
       if (!liveStructIds.has(id)) { actorLayer.remove(v.root); v.dispose?.(); structureVisuals.delete(id) }
