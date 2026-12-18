@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
-import {env,lit,MAX_FIRES} from '../render/lighting.js'
+import {env,lit,MAX_FIRES,fireShadows} from '../render/lighting.js'
 import {detailTexture} from '../render/textures.js'
 
 // Campfire: CC0 stone ring (Poly Haven stone_fire_pit), procedural logs, shader flames,
@@ -173,6 +173,7 @@ export class Campfire{
     this.charred.emissiveIntensity=this.lit?1.6*flick:0
     if(this.slot<0)return
     this.object.getWorldPosition(this._p)
+    fireShadows(this.slot,this._p.x,this._p.z)
     env.fireP.value[this.slot].set(this._p.x,this._p.y+.55,this._p.z,9)
     env.fireC.value[this.slot].set(1,.48,.16).multiplyScalar(this.lit?16*this.intensity*flick:0)
   }

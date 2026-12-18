@@ -6,7 +6,7 @@ import { formatClock } from './sim.js'
 import { icon, RESOURCE_ICON, RESOURCE_LABEL, traitIcon } from './icons.js'
 
 const STYLES = `
-  :root { --panel: rgba(17,15,11,.88); --panel2: rgba(30,27,20,.92); --line: rgba(233,192,90,.2); --line2: rgba(233,192,90,.55);
+  :root { --panel: rgba(17,15,11,.92); --panel2: rgba(30,27,20,.92); --line: rgba(233,192,90,.2); --line2: rgba(233,192,90,.55);
     --amber: #e9c05a; --text: #efe6d0; --dim: #a69c84; --faint: #6f6858; --red: #e8705a; --green: #93d6a3; --blue: #8ad4ff;
     --cond: "Avenir Next Condensed","DIN Condensed","Roboto Condensed","Arial Narrow",system-ui,sans-serif; }
   * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
@@ -19,14 +19,14 @@ const STYLES = `
   #hud.hidden > :not(#menu):not(#loading) { opacity: 0; pointer-events: none !important; }
   #hud > * { transition: opacity .35s; }
   .panel { pointer-events: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 6px;
-    backdrop-filter: blur(10px) saturate(1.1); -webkit-backdrop-filter: blur(10px) saturate(1.1); box-shadow: 0 8px 28px rgba(0,0,0,.5); }
+    box-shadow: 0 8px 28px rgba(0,0,0,.5); }
   .cap { font: 600 10.5px/1 var(--cond); letter-spacing: .14em; text-transform: uppercase; color: var(--dim); }
   .num { font: 600 17px/1 var(--cond); font-variant-numeric: tabular-nums; letter-spacing: .02em; }
 
   /* Top bar */
   #topbar { position: absolute; top: 0; left: 0; right: 0; height: 58px; display: flex; align-items: center; justify-content: space-between;
     gap: 14px; padding: 0 14px; pointer-events: auto; border-bottom: 1px solid var(--line);
-    background: linear-gradient(180deg, rgba(12,11,8,.96), rgba(17,15,11,.86)); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+    background: linear-gradient(180deg, rgba(12,11,8,.97), rgba(17,15,11,.92)); }
   .cluster { display: flex; align-items: center; gap: 8px; }
   .sep { width: 1px; height: 30px; background: var(--line); margin: 0 4px; }
   .ibtn { pointer-events: auto; width: 36px; height: 36px; display: grid; place-items: center; padding: 0; color: var(--text); cursor: pointer;
@@ -237,7 +237,7 @@ const tiredWord = t => t > 85 ? 'Exhausted' : t > 75 ? 'Tired' : t > 45 ? 'Weary
 const hungerColor = h => h > 70 ? '#e8705a' : h > 45 ? '#e3b25a' : '#93d6a3'
 const tiredColor = t => t > 75 ? '#e8705a' : t > 45 ? '#e3b25a' : '#8ad4ff'
 
-export const DEFAULT_SETTINGS = Object.freeze({ master: 0.8, ambience: 0.8, effects: 0.8, interface: 0.6, resolution: 'full', bloom: true, grain: true, showFps: false })
+export const DEFAULT_SETTINGS = Object.freeze({ master: 0.8, ambience: 0.8, effects: 0.8, interface: 0.6, resolution: 'full', bloom: true, grain: true, showFps: false, fpsCap: 60 })
 
 export function createUI(sim, handlers, { settings = { ...DEFAULT_SETTINGS }, sound = null } = {}) {
   const styleEl = document.createElement('style')
@@ -407,6 +407,7 @@ export function createUI(sim, handlers, { settings = { ...DEFAULT_SETTINGS }, so
       ${opts('resolution', 'zoomIn', 'Resolution', [['low', 'Low'], ['balanced', 'Medium'], ['full', 'Full']])}
       ${opts('bloom', 'day', 'Light glow', [[false, 'Off'], [true, 'On']])}
       ${opts('grain', 'idle', 'Film grain', [[false, 'Off'], [true, 'On']])}
+      ${opts('fpsCap', 'speed1', 'Frame rate', [[30, '30'], [60, '60']])}
       ${opts('showFps', 'clock', 'FPS counter', [[false, 'Off'], [true, 'On']])}
       <span class="cap" style="margin-top:6px">Controls</span>
       <div class="keys">

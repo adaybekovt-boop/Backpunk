@@ -306,6 +306,9 @@ export function createGameRenderer(world, sim, camCtrl, { canvas, assets = creat
       renderer.setPixelRatio(pixelRatio)
       renderer.setSize(innerWidth, innerHeight)
     }
+    // Four samples per pixel smooth edges at pixel ratio 1; on a Retina-density target two are
+    // indistinguishable and halve the memory traffic of the scene pass.
+    quality.samples = pixelRatio >= 1.75 ? 2 : 4
     if (next.bloom !== undefined) quality.bloom = next.bloom ? 0.5 : 0
     if (next.grain !== undefined) quality.grain = next.grain ? 0.016 : 0
   }

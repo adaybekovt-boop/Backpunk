@@ -332,8 +332,17 @@ function soundScene() {
   }
 }
 
+// Frame pacing. The browser calls back at the display's rate (120 Hz on ProMotion MacBooks); the game
+// draws at most FPS_PLAY times a second while time runs, FPS_STILL while paused or in the menu with
+// nobody touching the view. Fewer frames is the largest saving there is: each one is a full redraw.
+const FPS_PLAY = 60, FPS_STILL = 30
+let lastInput = 0
+for (const type of ['pointermove', 'pointerdown', 'wheel', 'keydown']) addEventListener(type, () => { lastInput = performance.now() }, { passive: true, capture: true })
 let lastFrame = performance.now(), saveTimer = 0, menuTime = 0, lastPhase = sim.state.phase
 function frame(now) {
+  const still = (!playing || sim.state.paused) && now - lastInput > 600
+  const interval = 1000 / (still ? FPS_STILL : (settings.fpsCap || FPS_PLAY))
+  if (now - lastFrame < interval - 2.5) { requestAnimationFrame(frame); return }
   const dt = Math.min(0.1, (now - lastFrame) / 1000)
   lastFrame = now
   if (playing) {

@@ -96,11 +96,13 @@ export function atmosphere(renderer,scene,camera,mounted){
     env.time.value=performance.now()/1000
     mounted.visible=amount>.2
     renderer.getDrawingBufferSize(size)
+    if(target.samples!==quality.samples){target.samples=quality.samples;target.dispose()}
     resize(Math.round(size.x*quality.scale),Math.round(size.y*quality.scale))
     renderer.setRenderTarget(target)
     renderer.render(scene,camera)
     // Bloom: threshold into half size, five downsamples, tent-filtered upsamples.
     let src=target.texture
+    if(quality.bloom>0){
     for(let i=0;i<levels;i++){
       down.uniforms.src.value=src
       down.uniforms.texel.value.set(1/mips[i].width,1/mips[i].height)
@@ -114,6 +116,7 @@ export function atmosphere(renderer,scene,camera,mounted){
       up.uniforms.texel.value.set(1/mips[i].width,1/mips[i].height)
       renderer.setRenderTarget(ups[i]);renderer.render(up.scene,ortho)
       src=ups[i].texture
+    }
     }
     const u=final.uniforms
     u.bloom.value=src
