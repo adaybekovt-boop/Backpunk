@@ -1,3 +1,4 @@
+import {dress} from './interiors.js'
 import { populate } from './populate.js'
 
 function randomSource(seed) {
@@ -181,7 +182,8 @@ function connect(world,edges,{roll,int,pick}) {
       if (hi<=lo) return
       const mid=(lo+hi)/2
       walls.push({a:e.a,b:e.b??null,axis:e.axis,x:e.axis==='x'?mid:e.line,
-        z:e.axis==='z'?mid:e.line,length:+(hi-lo).toFixed(3)})
+        z:e.axis==='z'?mid:e.line,length:+(hi-lo).toFixed(3),
+        extendStart:lo===e.start,extendEnd:hi===e.end})
     }
     if (!p) { wall(e.start,e.end); continue }
     const depth=Math.max(rooms[p.a].depth,rooms[p.b].depth)
@@ -202,5 +204,6 @@ export function generate(seed) {
     obstacles:[],items:[],bases:[],survivors:[],lamps:[],anomalies:[]}
   connect(world,boundaries(cells),rng)
   populate(world,rng)
+  dress(world,rng)
   return world
 }

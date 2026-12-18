@@ -52,19 +52,20 @@ export function populate(world,{pick,roll,shuffle,int}) {
     if (slope) {
       anomalies.push({...point(r.x+r.w/2,r.z+r.d/2),kind:'slope',rise:+(.16+.58*r.depth).toFixed(2)})
     }
-    const stretched=r.depth>.36 && roll()<.32*r.depth
+    const stretched=r.depth>.36 && roll()<.19*r.depth
+    const occupied=new Set()
     for (let i=0;i<cols;i++) for (let j=0;j<rows;j++) {
       const p=bay(i,j)
       if (roll()>.035+r.depth*.12) lamps.push({...p,y:r.height-.08,axis:cols>=rows?'x':'z',
         tint:kind==='red'?'red':'fluorescent'})
       if (pool || slope || reserved.has(r.id)) continue
-      if (kind==='chamber' || (kind==='gallery' && cols>=3 && rows>=3)) {
+      const required=i+j===0 && guaranteed.get(r.id)
+      if (!required && (kind==='chamber' || (kind==='gallery' && cols>=3 && rows>=3))) {
         if (i%2===1 && j%2===1 && (p.x!==world.start.x || p.z!==world.start.z))
           obstacles.push({...point(p.x-1.6,p.z-1.6),kind:kind==='chamber'?'cross':'column',w:1.34,d:1.34,h:r.height})
         continue
       }
-      if (kind==='pool') continue
-      const required=i+j===0 && guaranteed.get(r.id)
+      if (kind==='pool' || occupied.has(i+','+j)) continue
       // Repeated furniture has a common orientation within a classroom.
       const sx=kind==='classroom' ? -1 : pick([-1,1])
       const sz=kind==='classroom' ? -1 : pick([-1,1])
@@ -77,17 +78,16 @@ export function populate(world,{pick,roll,shuffle,int}) {
         continue
       }
       if (!required && !anomaly && roll()>density[kind]) continue
-      let name=required || (anomaly?'chair':pick(tables[kind]))
-      if (sizes[name][0]>1.4 && cols<2) name='chair'
-      const scale=anomaly ? +(1.15+.97*r.depth).toFixed(2) : 1
+      let name=required || (anomaly?['chair','gearCase','camera','rations','cylinder'][r.id%5]:pick(tables[kind]))
+      if (sizes[name][0]>1.4 && (i%2 || i===cols-1)) name=['cabinet','table','gearCase','rations','chair'][Math.abs(r.id+i+2*j)%5]
+      const scale=anomaly ? +Math.min(1.15+.97*r.depth,1.34/sizes[name][0],(r.height-.22)/sizes[name][2]).toFixed(2) : 1
       const [w,d,h]=sizes[name].map(v=>+(v*scale).toFixed(3))
       // Long pieces sit between two aisles on alternating bays.
-      if (w>1.4 && (i%2 || i===cols-1)) name='chair'
-      const long=name!=='chair' && w>1.4
+      const long=w>1.4
+      if (long) occupied.add((i+1)+','+j)
       const pos=point(p.x+(long ? 1.79:sx),p.z+sz)
       const category=name==='rations'?'food':['gearCase','camera','cylinder','speaker'].includes(name)?'equipment':'furniture'
-      const dims=name==='chair' && w>1.4 ? sizes.chair : [w,d,h]
-      const item={...pos,kind:name,category,w:dims[0],d:dims[1],h:dims[2],scale}
+      const item={...pos,kind:name,category,w,d,h,scale}
       if (category==='furniture') item.salvage=name==='block'?['plastic']:['wood','metal']
       items.push(item)
       if (anomaly) anomalies.push({...pos,kind:'wrongScale',item:items.length-1,scale})
@@ -96,7 +96,7 @@ export function populate(world,{pick,roll,shuffle,int}) {
   const used=new Set()
   for (const [index,w] of walls.entries()) {
     const r=rooms[w.a]
-    if (r.depth<.25 || w.length<2.5 || used.has(w.a) || roll()>.13*r.depth) continue
+    if (reserved.has(w.a) || r.depth<.25 || w.length<2.5 || used.has(w.a) || roll()>.13*r.depth) continue
     used.add(w.a)
     anomalies.push({kind:'blindDoor',room:w.a,wall:index,x:w.x,z:w.z,axis:w.axis})
   }
