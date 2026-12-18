@@ -1061,10 +1061,32 @@ export function createSimulation(world, { onEvent = () => {} } = {}) {
     }
   }
 
+  // Save games: the whole state is plain data that refers to items, survivors and structures by
+  // index or id, so it round-trips through JSON. The world itself is rebuilt from the seed.
+  function serialize() {
+    const { world: _world, exploredRooms, ...rest } = state
+    return JSON.parse(JSON.stringify({ ...rest, exploredRooms: [...exploredRooms] }))
+  }
+
+  function restore(data) {
+    if (!data || data.seed !== world.seed || data.items?.length !== items.length) return false
+    const copy = JSON.parse(JSON.stringify(data))
+    copy.items.forEach((it, i) => Object.assign(items[i], it))
+    copy.survivors.forEach((sv, i) => Object.assign(survivors[i], sv))
+    for (const key of Object.keys(copy)) {
+      if (key === 'items' || key === 'survivors' || key === 'exploredRooms' || key === 'seed') continue
+      state[key] = copy[key]
+    }
+    state.exploredRooms = new Set(copy.exploredRooms)
+    return true
+  }
+
   return {
     state,
     nav,
     step,
+    serialize,
+    restore,
     selectBase,
     setSpeed,
     togglePause,

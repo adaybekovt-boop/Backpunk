@@ -138,3 +138,24 @@ test('food run, survivor rescue, and creature wave defense work end to end', () 
   const repelled = tickUntil(sim, () => sim.state.stats.creaturesRepelled >= 1, 80)
   assert.ok(repelled, 'creature reaches base and is repelled by squad')
 })
+
+test('a saved game restores into a fresh simulation and plays on identically', () => {
+  const world = generate('threshold')
+  const a = createSimulation(world)
+  a.selectBase(0)
+  tickUntil(a, () => a.state.phase === 'active', 120)
+  a.commandScavenge(a.state.squad[1].id)
+  a.commandFoodRun(a.state.squad[2].id)
+  a.commandRest(a.state.squad[3].id)
+  for (let i = 0; i < 80; i++) a.step(0.1)
+  const saved = JSON.parse(JSON.stringify(a.serialize()))
+
+  const b = createSimulation(generate('threshold'))
+  assert.equal(b.restore(saved), true)
+  assert.deepEqual(b.serialize(), saved)
+  for (let i = 0; i < 600; i++) { a.step(0.1); b.step(0.1) }
+  a.commandScavenge(a.state.squad[0].id); b.commandScavenge(b.state.squad[0].id)
+  for (let i = 0; i < 600; i++) { a.step(0.1); b.step(0.1) }
+  assert.deepEqual(b.serialize(), a.serialize())
+  assert.equal(createSimulation(generate('kelowna')).restore(saved), false)
+})

@@ -1,6 +1,6 @@
 // Adapter for the game renderer on the game-logic branch (src/game/render.js).
 // It implements the contract written at the top of src/game/assets.js with the visuals from this
-// folder, and hands every kind it does not cover (structures, survivors, creatures, base site
+// folder, and hands every kind it does not cover (survivors, creatures, base site
 // markers) to the placeholder set passed in:
 //
 //   await loadVisuals()
@@ -14,6 +14,7 @@ import {Person,VARIANTS,RUN_SPEED,CARRY_SPEED} from './people.js'
 import {Campfire} from './campfire.js'
 import {Flag} from './flag.js'
 import {createItem} from './items.js'
+import {createStructure} from './structures.js'
 
 // Clip speeds that match the logic's movement (src/game/config.js) so feet do not slide.
 const GAME={runSpeed:3.1,carrySpeed:3.1*.84,plantTime:1.8,plantClip:2.6}
@@ -121,5 +122,6 @@ export function createGameAssets(fallback={}){
     createFlag,
     createCampfire,
     createItem:createGameItem,
+    createStructure,
   }
 }

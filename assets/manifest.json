@@ -195,6 +195,49 @@
     "rough",
     "ao"
    ]
+  },
+  "planks": {
+   "id": "weathered_brown_planks",
+   "source": "https://polyhaven.com/a/weathered_brown_planks",
+   "authors": [
+    "Dimitrios Savva",
+    "Rico Cilliers"
+   ],
+   "license": "CC0 1.0",
+   "maps": [
+    "albedo",
+    "normal",
+    "rough",
+    "ao"
+   ]
+  },
+  "paintmetal": {
+   "id": "rusty_metal_sheet",
+   "source": "https://polyhaven.com/a/rusty_metal_sheet",
+   "authors": [
+    "Amal Kumar"
+   ],
+   "license": "CC0 1.0",
+   "maps": [
+    "albedo",
+    "normal",
+    "rough",
+    "ao"
+   ]
+  },
+  "veneer": {
+   "id": "plywood",
+   "source": "https://polyhaven.com/a/plywood",
+   "authors": [
+    "Rob Tuytel"
+   ],
+   "license": "CC0 1.0",
+   "maps": [
+    "albedo",
+    "normal",
+    "rough",
+    "ao"
+   ]
   }
  },
  "models": {
@@ -360,6 +403,270 @@
    "license": "CC0 1.0",
    "file": "models/WoodenTable_01/WoodenTable_01.gltf",
    "polycount": 952
+  },
+  "plastic_container": {
+   "source": "https://polyhaven.com/a/plastic_container",
+   "authors": [
+    "PierreB3D"
+   ],
+   "license": "CC0 1.0",
+   "file": "models/plastic_container/plastic_container.gltf",
+   "polycount": 4070
+  },
+  "vintage_day_bed": {
+   "source": "https://polyhaven.com/a/vintage_day_bed",
+   "authors": [
+    "Aron Łyczek"
+   ],
+   "license": "CC0 1.0",
+   "file": "models/vintage_day_bed/vintage_day_bed.gltf",
+   "polycount": 2715
+  },
+  "fancy_picture_frame_01": {
+   "source": "https://polyhaven.com/a/fancy_picture_frame_01",
+   "authors": [
+    "Rob Tuytel",
+    "Rico Cilliers"
+   ],
+   "license": "CC0 1.0",
+   "file": "models/fancy_picture_frame_01/fancy_picture_frame_01.gltf",
+   "polycount": 938
+  },
+  "electric_stove": {
+   "source": "https://polyhaven.com/a/electric_stove",
+   "authors": [
+    "Kuutti Siitonen"
+   ],
+   "license": "CC0 1.0",
+   "file": "models/electric_stove/electric_stove.gltf",
+   "polycount": 13914
+  },
+  "vintage_wooden_drawer_01": {
+   "source": "https://polyhaven.com/a/vintage_wooden_drawer_01",
+   "authors": [
+    "James Ray Cock"
+   ],
+   "license": "CC0 1.0",
+   "file": "models/vintage_wooden_drawer_01/vintage_wooden_drawer_01.gltf",
+   "polycount": 5184
+  },
+  "marble_bust_01": {
+   "source": "https://polyhaven.com/a/marble_bust_01",
+   "authors": [
+    "Rico Cilliers"
+   ],
+   "license": "CC0 1.0",
+   "file": "models/marble_bust_01/marble_bust_01.gltf",
+   "polycount": 17456
+  },
+  "cement_bag": {
+   "source": "https://polyhaven.com/a/cement_bag",
+   "authors": [
+    "PierreB3D"
+   ],
+   "license": "CC0 1.0",
+   "file": "models/cement_bag/cement_bag.gltf",
+   "polycount": 844
+  },
+  "old_tyre": {
+   "source": "https://polyhaven.com/a/old_tyre",
+   "authors": [
+    "MP"
+   ],
+   "license": "CC0 1.0",
+   "file": "models/old_tyre/old_tyre.gltf",
+   "polycount": 2880
+  },
+  "Barrel_01": {
+   "source": "https://polyhaven.com/a/Barrel_01",
+   "authors": [
+    "Jorge Camacho"
+   ],
+   "license": "CC0 1.0",
+   "file": "models/Barrel_01/Barrel_01.gltf",
+   "polycount": 2682
+  },
+  "wooden_crate_02": {
+   "source": "https://polyhaven.com/a/wooden_crate_02",
+   "authors": [
+    "James Ray Cock",
+    "Jurita Burger"
+   ],
+   "license": "CC0 1.0",
+   "file": "models/wooden_crate_02/wooden_crate_02.gltf",
+   "polycount": 5176
+  },
+  "wooden_lantern_01": {
+   "source": "https://polyhaven.com/a/wooden_lantern_01",
+   "authors": [
+    "James Ray Cock"
+   ],
+   "license": "CC0 1.0",
+   "file": "models/wooden_lantern_01/wooden_lantern_01.gltf",
+   "polycount": 8321
+  },
+  "metal_jerrycan_green": {
+   "source": "https://polyhaven.com/a/metal_jerrycan_green",
+   "authors": [
+    "Ulan Cabanilla"
+   ],
+   "license": "CC0 1.0",
+   "file": "models/metal_jerrycan_green/metal_jerrycan_green.gltf",
+   "polycount": 9636
+  },
+  "Megaphone_01": {
+   "source": "https://polyhaven.com/a/Megaphone_01",
+   "authors": [
+    "Ethan Simon-Law"
+   ],
+   "license": "CC0 1.0",
+   "file": "models/Megaphone_01/Megaphone_01.gltf",
+   "polycount": 15814
+  }
+ },
+ "made": {
+  "locker": {
+   "title": "Two-door steel locker",
+   "file": "models/locker/locker.glb",
+   "madeWith": "Blender 5.3, scripts/blender/props.py",
+   "license": "CC0 1.0",
+   "polycount": 5016,
+   "textures": [
+    "paintmetal",
+    "fabric"
+   ]
+  },
+  "fridge": {
+   "title": "Refrigerator",
+   "file": "models/fridge/fridge.glb",
+   "madeWith": "Blender 5.3, scripts/blender/props.py",
+   "license": "CC0 1.0",
+   "polycount": 1832,
+   "textures": [
+    "paintmetal",
+    "planks"
+   ]
+  },
+  "kitchen": {
+   "title": "Kitchen run with sink and wall cabinets",
+   "file": "models/kitchen/kitchen.glb",
+   "madeWith": "Blender 5.3, scripts/blender/props.py",
+   "license": "CC0 1.0",
+   "polycount": 5676,
+   "textures": [
+    "veneer",
+    "concrete",
+    "plaster",
+    "wood",
+    "paintmetal"
+   ]
+  },
+  "board": {
+   "title": "Wall chalkboard with map roll",
+   "file": "models/board/board.glb",
+   "madeWith": "Blender 5.3, scripts/blender/props.py",
+   "license": "CC0 1.0",
+   "polycount": 1680,
+   "textures": [
+    "wood",
+    "plaster",
+    "fabric",
+    "paintmetal"
+   ]
+  },
+  "bunk": {
+   "title": "Steel bunk bed",
+   "file": "models/bunk/bunk.glb",
+   "madeWith": "Blender 5.3, scripts/blender/props.py",
+   "license": "CC0 1.0",
+   "polycount": 3212,
+   "textures": [
+    "paintmetal",
+    "fabric"
+   ]
+  },
+  "tripod": {
+   "title": "Camera tripod",
+   "file": "models/tripod/tripod.glb",
+   "madeWith": "Blender 5.3, scripts/blender/props.py",
+   "license": "CC0 1.0",
+   "polycount": 1752,
+   "textures": []
+  },
+  "plinth": {
+   "title": "Gallery plinth",
+   "file": "models/plinth/plinth.glb",
+   "madeWith": "Blender 5.3, scripts/blender/props.py",
+   "license": "CC0 1.0",
+   "polycount": 592,
+   "textures": [
+    "plaster"
+   ]
+  },
+  "block": {
+   "title": "Soft play block",
+   "file": "models/block/block.glb",
+   "madeWith": "Blender 5.3, scripts/blender/props.py",
+   "license": "CC0 1.0",
+   "polycount": 512,
+   "textures": [
+    "fabric"
+   ]
+  },
+  "speaker": {
+   "title": "PA speaker",
+   "file": "models/speaker/speaker.glb",
+   "madeWith": "Blender 5.3, scripts/blender/props.py",
+   "license": "CC0 1.0",
+   "polycount": 3884,
+   "textures": [
+    "fabric"
+   ]
+  },
+  "cylinder": {
+   "title": "Gas cylinder",
+   "file": "models/cylinder/cylinder.glb",
+   "madeWith": "Blender 5.3, scripts/blender/props.py",
+   "license": "CC0 1.0",
+   "polycount": 1264,
+   "textures": [
+    "paintmetal"
+   ]
+  },
+  "barricade": {
+   "title": "Barricade wall parts (pallets, sheet metal, timber)",
+   "file": "models/barricade/barricade.glb",
+   "madeWith": "Blender 5.3, scripts/blender/props.py",
+   "license": "CC0 1.0",
+   "polycount": 9236,
+   "textures": [
+    "planks",
+    "paintmetal"
+   ]
+  },
+  "shelter": {
+   "title": "Camp shelter parts (frame, tarp, cot)",
+   "file": "models/shelter/shelter.glb",
+   "madeWith": "Blender 5.3, scripts/blender/props.py",
+   "license": "CC0 1.0",
+   "polycount": 5516,
+   "textures": [
+    "planks",
+    "fabric",
+    "paintmetal"
+   ]
+  },
+  "jammer": {
+   "title": "Noise jammer parts (pallet, batteries, speaker, mast, cables)",
+   "file": "models/jammer/jammer.glb",
+   "madeWith": "Blender 5.3, scripts/blender/props.py",
+   "license": "CC0 1.0",
+   "polycount": 14882,
+   "textures": [
+    "planks",
+    "paintmetal",
+    "fabric"
+   ]
   }
  }
 }

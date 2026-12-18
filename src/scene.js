@@ -87,7 +87,8 @@ function slope(scene,r,rise,floor,plan){
 // renderer: the WebGLRenderer that will draw the scene (the light bake runs on its GPU context).
 // includeItems: world items as instanced CC0 models (call loadVisuals() first).
 // includeMarkers: survey markers for base sites, survivors and the start.
-export function buildScene(world,{renderer,includeItems=true,includeMarkers=true}={}) {
+// lampHeight: mount wall lamps at this height instead of their own (the game cuts walls low).
+export function buildScene(world,{renderer,includeItems=true,includeMarkers=true,lampHeight=null,lampYaw=null}={}) {
   if(!renderer?.isWebGLRenderer)throw Error('buildScene(world,{renderer}) needs the WebGLRenderer: lighting is baked on its GPU context')
   const scene=new THREE.Scene()
   scene.background=new THREE.Color('#0b0a08')
@@ -229,7 +230,10 @@ export function buildScene(world,{renderer,includeItems=true,includeMarkers=true
   }
   finish()
   const lights=batch(scene), mounted=batch(scene,false,plan)
-  for (const l of world.lamps) {
+  // lampYaw: camera yaw of a fixed-angle view; wall lamps on faces turned away from it are left out.
+  const seen=l=>lampYaw==null||!l.mount||Math.sin(l.turn*Math.PI/2)*Math.sin(lampYaw)+Math.cos(l.turn*Math.PI/2)*Math.cos(lampYaw)>-.15
+  const lamps=(lampHeight==null?world.lamps:world.lamps.map(l=>l.mount?{...l,y:lampHeight}:l)).filter(seen)
+  for (const l of lamps) {
     const angle=l.axis==='x'?0:Math.PI/2
     if(!l.mount && ['chamber','gallery'].includes(world.areas[world.rooms[l.room].area].kind) && (l.x+l.z)%8===0){
       mounted.box.layer=10
@@ -250,6 +254,6 @@ export function buildScene(world,{renderer,includeItems=true,includeMarkers=true
   const fixtures=lights.finish()
   fixtures.visible=false
   const wallLights=mounted.finish()
-  wallLights.add(lampGlow(world.lamps))
+  wallLights.add(lampGlow(lamps))
   return {scene,fixtures,mounted:wallLights,bake,plan}
 }

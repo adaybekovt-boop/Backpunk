@@ -31,6 +31,7 @@ varying vec3 faceN;
 uniform sampler2D planMap;
 uniform vec4 frame;
 uniform vec2 forward,planSize;
+uniform float wallCut;
 vec4 planAt(vec2 xz){vec2 uv=(xz-frame.xy)/frame.zw;return texture2D(planMap,(floor(uv*planSize)+.5)/planSize);}
 uniform highp sampler2DArray surfAlbedo,surfNormal;
 vec3 sfN; float sfRough=.8; float water=0.;
@@ -55,13 +56,28 @@ export function surface(plan,props){
     Object.assign(shader.uniforms,{planMap:{value:plan.map},frame:{value:plan.frame},forward:cameraDir,planSize:{value:new THREE.Vector2(plan.map.image.width,plan.map.image.height)},
       surfAlbedo:surfaceMaps.albedo,surfNormal:surfaceMaps.normal,shot:view})
     const layerAttr=props?'const float layerID=0.;':'attribute float layerID;'
-    shader.vertexShader=layerAttr+'varying float role; varying vec3 wp; varying vec3 faceN; uniform vec4 shot; uniform vec2 forward;\n'+
+    shader.vertexShader=layerAttr+'varying float role; varying vec3 wp; varying vec3 faceN; uniform vec4 shot; uniform vec2 forward; uniform float wallCut;\n'+
       shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
       role=layerID;
       wp=(instanceMatrix*vec4(position,1.)).xyz;
       faceN=normalize(mat3(instanceMatrix)*normal);
       vec2 diff=instanceMatrix[3].xz-shot.xy;
+      if(wallCut>0.){
+        // Game view: every wall, column and door frame is cut at one height; lintels go.
+        float sy=length(instanceMatrix[1].xyz);
+        float baseY=instanceMatrix[3].y-.5*sy;
+        if(role<4.5){
+          if(baseY>wallCut-.02){
+            if(role>2.5)role=-1.;
+            else transformed.y-=(baseY-wallCut)/sy;
+          }else{
+            float wy=(instanceMatrix*vec4(transformed,1.)).y;
+            if(wy>wallCut)transformed.y-=(wy-wallCut)/sy;
+          }
+        }
+        if(role==10. || role==11.)role=-1.;
+      }else{
       float front=mod(role,2.)>.5 ? diff.y*sign(forward.y):diff.x*sign(forward.x);
       float facing=mod(role,2.)>.5 ? abs(forward.y):abs(forward.x);
       float cut=step(.11,facing)*smoothstep(.105,.28,front/max(1.,shot.z))*shot.w;
@@ -72,6 +88,7 @@ export function surface(plan,props){
       }
       if(role==9. && shot.w>.35)role=-1.;
       if((role==10. || role==11.) && dot(diff,forward)>-shot.z*.26)role=-1.;
+      }
       wp=(instanceMatrix*vec4(transformed,1.)).xyz;
     `)
     shader.fragmentShader=shader.fragmentShader
@@ -107,7 +124,11 @@ export function surface(plan,props){
       float rough=clamp(Nm.a*P.z,.04,1.);
       float patina=n2(st*1.3)*.55+n2(st*5.)*.3+n2(st*21.)*.15-.5;
       if(${props?'false':'true'}){
-        if(top){albedo=vec3(.19,.17,.15)*detail;rough=.92;}
+        if(top){
+          // Cut face of a wall: pale, chipped concrete with a darker rim.
+          float chip=n2(wp.xz*9.)*.5+n2(wp.xz*31.)*.5;
+          albedo=mix(vec3(.19,.17,.15),vec3(1.05,1.,.9)*(.7+.5*chip),wallCut>0.?1.:0.)*detail;rough=.92;
+        }
         else if(role==13.){
           vec2 q=wp.xz*1.7; float t=time*.35;
           float h0=n2(q+vec2(t,.3*t))+.5*n2(q*2.3-vec2(.6*t,t));
@@ -122,6 +143,23 @@ export function surface(plan,props){
           ao*=1.-.78*ink.r;
           albedo*=1.+patina*.16;
           if(id==${layer.carpet})albedo*=.82+.36*n2(wp.xz*.33)+.1*n2(wp.xz*2.1);
+          if(wallCut>0.){
+            // Years of use: grime gathered along walls and furniture, old spills, damp patches.
+            float blot=n2(wp.xz*.19+7.)*.6+n2(wp.xz*.53-3.)*.4;
+            float stain=smoothstep(.58,.74,blot);
+            float speck=smoothstep(.78,.95,n2(wp.xz*5.3))*n2(wp.xz*.9);
+            float damp=smoothstep(.66,.8,n2(wp.xz*.11-11.)*.7+n2(wp.xz*.7)*.3);
+            albedo*=(1.-.34*smoothstep(.02,.7,ink.r))*(1.-.3*stain)*(1.-.2*speck)*(1.-.28*damp);
+            albedo=mix(albedo,albedo*vec3(.9,.86,.7),stain*.6);
+            if(id==${layer.carpet}){
+              // Worn loop pile: a faint repeating motif and fibre mottling that survive at game zoom.
+              vec2 c=wp.xz*2.2;vec2 f=fract(c)-.5;
+              float motif=smoothstep(.36,.3,length(f))*(.5+.5*hash12(floor(c)))-smoothstep(.16,.1,length(f))*.6;
+              float pile=n2(wp.xz*17.)*.6+n2(wp.xz*41.)*.4;
+              albedo*=(1.-.11*motif)*(.84+.32*pile);
+            }
+            rough=mix(rough,rough*.55,damp*step(.5,float(id!=${layer.carpet})))+0.*damp;
+          }
         } else {
           float h=wp.y;
           if(id==${layer.wallpaper}){
@@ -130,6 +168,16 @@ export function surface(plan,props){
           albedo*=1.+patina*.22;
           ao*=1.-.45*exp(-4.*max(0.,h-.18));
           if(h<.7 && patina<-.08)albedo*=.8;
+          if(wallCut>0.){
+            // Scuffed, damp skirting zone, drips under the cut edge, torn patches down to plaster.
+            float along=st.x;
+            float scuff=smoothstep(.75,.2,h)*(.35+.65*n2(vec2(along*2.3,h*5.)));
+            float drip=smoothstep(.55,.9,n2(vec2(along*3.1,4.)))*smoothstep(wallCut-.9,wallCut,h+.25*n2(vec2(along*7.,h*1.5)));
+            float torn=smoothstep(.71,.76,n2(vec2(along*.8,h*1.4)+3.)*.65+n2(vec2(along*4.,h*5.))*.35);
+            albedo*=(1.-.3*scuff)*(1.-.26*drip);
+            albedo=mix(albedo,vec3(.36,.34,.3)*(.8+.4*n2(st*14.)),torn*.85);
+            rough=mix(rough,.95,torn);
+          }
         }
       }
       sfN=normalize(T*(Nm.x*2.-1.)*P.w+B*(Nm.y*2.-1.)*P.w+Nw*(Nm.z*2.-1.));
@@ -158,11 +206,12 @@ export function surface(plan,props){
 export function lampGlow(lamps){
   const geo=new THREE.PlaneGeometry(1,1)
   const material=new THREE.ShaderMaterial({
-    uniforms:{shot:view,forward:cameraDir},
+    uniforms:{shot:view,forward:cameraDir,wallCut:env.wallCut},
     transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,
     vertexShader:`
       uniform vec4 shot;
       uniform vec2 forward;
+      uniform float wallCut;
       varying vec2 delta;
       varying float gain;
       varying vec3 tint;
@@ -171,7 +220,7 @@ export function lampGlow(lamps){
         vec2 dir=instanceMatrix[0].xz;
         float face=dot(dir,forward);
         float front=dot(p.xz-shot.xy,dir)*sign(face);
-        gain=step(.05,face)*(1.-smoothstep(.08,.12,front/shot.z))*shot.w;
+        gain=wallCut>0. ? step(.05,face)*shot.w : step(.05,face)*(1.-smoothstep(.08,.12,front/shot.z))*shot.w;
         tint=instanceColor;
         vec4 center=modelViewMatrix*vec4(p,1.);
         center.xy+=position.xy*vec2(4.6,3.8);

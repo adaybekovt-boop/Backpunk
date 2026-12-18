@@ -1,42 +1,70 @@
 import * as THREE from 'three'
 import { buildScene } from '../scene.js'
-import { atmosphere } from '../atmosphere.js'
-import { ANIMATIONS, FOG_STUB } from './config.js'
+import { atmosphere, quality } from '../atmosphere.js'
+import { env, MAX_PEEK } from '../render/lighting.js'
+import { ANIMATIONS, VIEW } from './config.js'
 import { createPlaceholderAssets } from './assets.js'
+import { ring, pathDots, createBaseSiteMarker } from '../visuals/markers.js'
 
-export function createGameRenderer(world, sim, camCtrl, { canvas, assets = createPlaceholderAssets() } = {}) {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true })
-  renderer.setPixelRatio(Math.min(2, devicePixelRatio))
+// Draws the simulation with the tilted game camera: walls cut to VIEW.WALL_CUT_HEIGHT, anything
+// between the camera and a person dithered away, unexplored rooms dimmed by a fog-of-war map.
+export function createGameRenderer(world, sim, camCtrl, { canvas, assets = createPlaceholderAssets(), settings = {} } = {}) {
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' })
+  let pixelRatio = Math.min(settings.pixelRatio ?? 2, devicePixelRatio)
+  renderer.setPixelRatio(pixelRatio)
   renderer.setSize(innerWidth, innerHeight)
+  renderer.info.autoReset = false
   if (!canvas) document.body.append(renderer.domElement)
 
-  const { scene, fixtures, mounted } = buildScene(world, { renderer, includeItems: false, includeMarkers: false })
+  env.wallCut.value = VIEW.WALL_CUT_HEIGHT
+  quality.tint.setRGB(0.93, 1.0, 0.8)
+  quality.saturation = 0.92
+  quality.exposure = 1.12
+  const { scene, fixtures, mounted } = buildScene(world, {
+    renderer, includeItems: false, includeMarkers: false, lampHeight: VIEW.WALL_CUT_HEIGHT - 0.3,
+    lampYaw: THREE.MathUtils.degToRad(VIEW.YAW_DEG)
+  })
   const renderPass = atmosphere(renderer, scene, camCtrl.camera, mounted)
 
-  // Dynamic gameplay layers
+  // Fog of war: one texel per half metre over the light bake's frame, R = known (0..255).
+  const frame = env.bakeFrame.value
+  const fogK = 2
+  const fogW = Math.ceil(frame.z * fogK), fogH = Math.ceil(frame.w * fogK)
+  const fogData = new Uint8Array(fogW * fogH)
+  const fogTex = new THREE.DataTexture(fogData, fogW, fogH, THREE.RedFormat)
+  fogTex.magFilter = fogTex.minFilter = THREE.LinearFilter
+  fogTex.unpackAlignment = 1
+  env.exploredMap.value = fogTex
+  const roomSeen = world.rooms.map(r => sim.state.exploredRooms.has(r.id) ? 1 : 0)
+  function paintRoom(r, v) {
+    const i0 = Math.max(0, Math.round((r.x - frame.x) * fogK)), i1 = Math.min(fogW, Math.round((r.x + r.w - frame.x) * fogK))
+    const j0 = Math.max(0, Math.round((r.z - frame.y) * fogK)), j1 = Math.min(fogH, Math.round((r.z + r.d - frame.y) * fogK))
+    const byte = Math.round(v * 255)
+    for (let j = j0; j < j1; j++) fogData.fill(byte, j * fogW + i0, j * fogW + i1)
+  }
+  world.rooms.forEach((r, i) => paintRoom(r, roomSeen[i]))
+  fogTex.needsUpdate = true
+
   const itemLayer = new THREE.Group()
   const markerLayer = new THREE.Group()
   const actorLayer = new THREE.Group()
   const pathLayer = new THREE.Group()
-  const fogLayer = new THREE.Group()
   const cursorLayer = new THREE.Group()
-  scene.add(itemLayer, markerLayer, pathLayer, actorLayer, fogLayer, cursorLayer)
+  scene.add(itemLayer, markerLayer, pathLayer, actorLayer, cursorLayer)
 
-  // Individual items (can be picked up and removed from the floor)
   const itemVisuals = sim.state.items.map(item => {
     const v = assets.createItem(item)
+    v.root.visible = item.status === 'world' || item.status === 'reserved'
     itemLayer.add(v.root)
     return v
   })
 
-  // Base site markers (shown during choose-base phase)
-  const baseSiteMarkers = world.bases.map(site => {
-    const m = assets.createBaseSiteMarker(site)
+  const baseSiteMarkers = world.bases.map((site, i) => {
+    const m = createBaseSiteMarker(site, i)
     markerLayer.add(m.root)
     return m
   })
 
-  // Survivor beacons
   const survivorVisuals = sim.state.survivors.map(sv => {
     const v = assets.createSurvivor(sv)
     v.root.position.set(sv.x, 0, sv.z)
@@ -44,13 +72,12 @@ export function createGameRenderer(world, sim, camCtrl, { canvas, assets = creat
     return v
   })
 
-  // Squad visuals (keyed by unit.id so rescued newcomers spawn automatically)
   const unitVisuals = new Map()
+  const unitRings = new Map()
   const pathLines = new Map()
   const structureVisuals = new Map()
   const creatureVisuals = new Map()
 
-  // Base flag & campfire (placed once a base is selected)
   const flagVisual = assets.createFlag()
   flagVisual.root.visible = false
   actorLayer.add(flagVisual.root)
@@ -59,184 +86,157 @@ export function createGameRenderer(world, sim, camCtrl, { canvas, assets = creat
   campfireVisual.root.visible = false
   actorLayer.add(campfireVisual.root)
 
-  // Base perimeter build slots (subtle markers shown when placing craft)
   const slotMeshes = []
 
-  // Cursor / selection ring
-  const cursorRing = new THREE.Mesh(
-    new THREE.RingGeometry(0.65, 0.85, 32),
-    new THREE.MeshBasicMaterial({ color: '#ffe57a', side: THREE.DoubleSide, transparent: true, opacity: 0.9, depthWrite: false })
-  )
-  cursorRing.rotation.x = -Math.PI / 2
-  cursorRing.position.y = 0.08
+  const cursorRing = ring({ color: '#ffe27a', radius: 0.42, width: 0.06, opacity: 0.75 })
   cursorRing.visible = false
-  cursorLayer.add(cursorRing)
-
-  const hoverTargetRing = new THREE.Mesh(
-    new THREE.RingGeometry(0.58, 0.76, 28),
-    new THREE.MeshBasicMaterial({ color: '#7ef7a5', side: THREE.DoubleSide, transparent: true, opacity: 0.9, depthWrite: false })
-  )
-  hoverTargetRing.rotation.x = -Math.PI / 2
-  hoverTargetRing.position.y = 0.09
-  hoverTargetRing.visible = false
-  cursorLayer.add(hoverTargetRing)
-
-  // [STUB: Fog of War — per-room dim veil plane]
-  const fogPlanes = world.rooms.map(r => {
-    const mat = new THREE.MeshBasicMaterial({
-      color: '#11100d',
-      transparent: true,
-      opacity: sim.state.exploredRooms.has(r.id) ? 0 : FOG_STUB.UNEXPLORED_OPACITY,
-      depthWrite: false
-    })
-    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(r.w, r.d), mat)
-    mesh.rotation.x = -Math.PI / 2
-    mesh.position.set(r.x + r.w / 2, r.height + 0.14, r.z + r.d / 2)
-    fogLayer.add(mesh)
-    return { room: r.id, mesh, mat }
-  })
+  const hoverRing = ring({ color: '#9df5b4', radius: 1, width: 0.09, opacity: 0.95, dashes: 10, spin: 0.25 })
+  hoverRing.visible = false
+  const goalRing = ring({ color: '#ffe27a', radius: 0.34, width: 0.07, opacity: 0.85, fill: 0.2 })
+  goalRing.visible = false
+  cursorLayer.add(cursorRing, hoverRing, goalRing)
 
   function ensureUnitVisual(unit) {
     let v = unitVisuals.get(unit.id)
     if (!v) {
       v = assets.createUnit({ id: unit.id, name: unit.name, suitColor: unit.suitColor })
+      v.setSelected(false)
       actorLayer.add(v.root)
       unitVisuals.set(unit.id, v)
+      const r = ring({ color: '#ffe27a', radius: 0.62, width: 0.085, opacity: 0.95 })
+      cursorLayer.add(r)
+      unitRings.set(unit.id, r)
     }
     return v
   }
 
-  function updatePathLine(unit, isSelected) {
+  function updatePath(unit, isSelected) {
     let line = pathLines.get(unit.id)
     if (!unit.path || unit.path.length === 0) {
-      if (line) line.visible = false
-      return
+      if (line) line.points.visible = false
+      return null
     }
-    const pts = [new THREE.Vector3(unit.x, 0.09, unit.z)]
-    for (const wp of unit.path) pts.push(new THREE.Vector3(wp.x, 0.09, wp.z))
     if (!line) {
-      const geo = new THREE.BufferGeometry().setFromPoints(pts)
-      const mat = new THREE.LineBasicMaterial({ color: '#ffe57a', transparent: true, opacity: 0.72 })
-      line = new THREE.Line(geo, mat)
-      pathLayer.add(line)
+      line = pathDots()
+      pathLayer.add(line.points)
       pathLines.set(unit.id, line)
-    } else {
-      line.geometry.dispose()
-      line.geometry = new THREE.BufferGeometry().setFromPoints(pts)
     }
-    line.material.color.set(isSelected ? '#fff29c' : '#d8b44c')
-    line.material.opacity = isSelected ? 0.92 : 0.42
-    line.visible = true
+    line.update([{ x: unit.x, z: unit.z }, ...unit.path], isSelected, pixelRatio)
+    return unit.path.at(-1)
   }
 
   function ensureBaseSlots() {
     if (!sim.state.base || slotMeshes.length > 0) return
     for (const slot of sim.state.base.slots) {
-      const mesh = new THREE.Mesh(
-        new THREE.RingGeometry(0.45, 0.62, 20),
-        new THREE.MeshBasicMaterial({ color: '#7ce2ff', side: THREE.DoubleSide, transparent: true, opacity: 0.75, depthWrite: false })
-      )
-      mesh.rotation.x = -Math.PI / 2
-      mesh.position.set(slot.x, 0.07, slot.z)
+      const mesh = ring({ color: '#8ad4ff', radius: 0.6, width: 0.07, opacity: 0.8, dashes: 8, spin: 0.2 })
+      mesh.position.set(slot.x, 0.04, slot.z)
       mesh.visible = false
       markerLayer.add(mesh)
       slotMeshes.push({ slot, mesh })
     }
   }
 
+  const peek = env.peek.value
+  let peekCount = 0
+  const addPeek = (x, y, z, r) => { if (peekCount < MAX_PEEK) peek[peekCount++].set(x, y, z, r) }
+
+  const stats = { fps: 0, frameMs: 0, calls: 0, triangles: 0 }
+  let fpsFrames = 0, fpsTime = 0
   let animTime = 0
 
   function syncAndRender(realDt, uiState) {
-    const simDt = sim.state.paused ? 0 : realDt * sim.state.speed
-    animTime += simDt > 0 ? simDt : realDt * 0.25 // gentle UI/cursor breathing even when paused
-    const actorTime = sim.state.elapsedSeconds
+    const s = sim.state
+    const simDt = s.paused ? 0 : realDt * s.speed
+    animTime += realDt
+    const actorTime = s.elapsedSeconds
+    const view = camCtrl.getState()
+    const tilted = view.angle > 0.2
+    peekCount = 0
 
-    // Base site markers
-    const choosing = sim.state.phase === 'choose-base'
+    const choosing = s.phase === 'choose-base'
     baseSiteMarkers.forEach((m, i) => {
       m.root.visible = choosing
-      if (choosing) {
-        m.setHighlighted(uiState.hoverBaseIndex === i, animTime)
-      }
+      if (choosing) m.setHighlighted(uiState.hoverBaseIndex === i, animTime)
     })
 
-    // Flag & campfire
-    if (sim.state.base) {
+    if (s.base) {
       ensureBaseSlots()
-      const b = sim.state.base
+      const b = s.base
       const showFlag = b.flagPlanted || b.flagProgress > 0
       flagVisual.root.visible = showFlag
       flagVisual.root.position.set(b.flagX, 0, b.flagZ)
-      if (showFlag) {
-        flagVisual.setAnimation(
-          b.flagPlanted ? ANIMATIONS.IDLE : ANIMATIONS.PLANT_FLAG,
-          actorTime,
-          b.flagProgress
-        )
-      }
-
+      if (showFlag) flagVisual.setAnimation(b.flagPlanted ? ANIMATIONS.IDLE : ANIMATIONS.PLANT_FLAG, actorTime, b.flagProgress)
       campfireVisual.root.visible = true
       campfireVisual.root.position.set(b.fireX, 0, b.fireZ)
       campfireVisual.setLit(b.campfireLit, actorTime)
     }
 
-    // Build slot highlights when user is placing a craft recipe
     for (const { slot, mesh } of slotMeshes) {
       mesh.visible = Boolean(uiState.placingRecipe && slot.occupiedBy === null)
       if (mesh.visible) {
         const focused = uiState.hoverSlotId === slot.id
-        mesh.material.color.set(focused ? '#7ef7a5' : '#7ce2ff')
-        mesh.scale.setScalar(focused ? 1.2 : 1)
+        mesh.userData.setColor(focused ? '#9df5b4' : '#8ad4ff')
+        mesh.userData.setRadius(focused ? 0.72 : 0.6)
+        mesh.material.uniforms.time.value = animTime
       }
     }
 
-    // Items visibility
-    sim.state.items.forEach((it, idx) => {
-      const vis = itemVisuals[idx]
-      vis.root.visible = it.status === 'world' || it.status === 'reserved'
-    })
+    for (let i = 0; i < s.items.length; i++) {
+      const it = s.items[i]
+      itemVisuals[i].root.visible = it.status === 'world' || it.status === 'reserved'
+    }
 
-    // Survivors visibility & animation
-    sim.state.survivors.forEach((sv, idx) => {
+    s.survivors.forEach((sv, idx) => {
       const vis = survivorVisuals[idx]
       vis.root.visible = sv.status !== 'rescued'
-      if (vis.root.visible) vis.setAnimation(ANIMATIONS.IDLE, animTime + idx)
+      if (vis.root.visible) {
+        vis.setAnimation(ANIMATIONS.IDLE, animTime + idx * 1.7)
+        if (s.exploredRooms.has(sv.room)) addPeek(sv.x, 0.6, sv.z, VIEW.PEEK_RADIUS * 0.85)
+      }
     })
 
-    // Squad units
-    for (const unit of sim.state.squad) {
+    let goal = null
+    for (const unit of s.squad) {
       const v = ensureUnitVisual(unit)
+      const selected = uiState.selectedUnitId === unit.id
       v.root.position.set(unit.x, 0, unit.z)
       v.root.rotation.y = unit.facing
-      v.setAnimation(unit.animation, actorTime)
+      v.setAnimation(unit.animation, actorTime, unit)
       v.setCarryItem(unit.carryItem)
-      v.setSelected(uiState.selectedUnitId === unit.id)
-      updatePathLine(unit, uiState.selectedUnitId === unit.id)
-    }
-
-    // Structures
-    const liveStructIds = new Set()
-    for (const s of sim.state.structures) {
-      liveStructIds.add(s.id)
-      let v = structureVisuals.get(s.id)
-      if (!v) {
-        v = assets.createStructure(s.kind)
-        v.root.position.set(s.x, 0, s.z)
-        actorLayer.add(v.root)
-        structureVisuals.set(s.id, v)
+      const r = unitRings.get(unit.id)
+      r.visible = selected
+      if (selected) {
+        r.position.set(unit.x, 0.035, unit.z)
+        r.userData.setRadius(0.62 + 0.03 * Math.sin(animTime * 3))
       }
-      v.setProgress(s.progress, s.built, actorTime)
+      const end = updatePath(unit, selected)
+      if (selected && end) goal = end
+    }
+    // Selected person first, so they always get a peek hole.
+    const sel = s.squad.find(u => u.id === uiState.selectedUnitId)
+    if (sel) addPeek(sel.x, 0.95, sel.z, VIEW.PEEK_RADIUS)
+    for (const unit of s.squad) if (unit !== sel) addPeek(unit.x, 0.95, unit.z, VIEW.PEEK_RADIUS)
+    goalRing.visible = Boolean(goal)
+    if (goal) goalRing.position.set(goal.x, 0.04, goal.z)
+
+    const liveStructIds = new Set()
+    for (const st of s.structures) {
+      liveStructIds.add(st.id)
+      let v = structureVisuals.get(st.id)
+      if (!v) {
+        v = assets.createStructure(st.kind)
+        v.root.position.set(st.x, 0, st.z)
+        actorLayer.add(v.root)
+        structureVisuals.set(st.id, v)
+      }
+      v.setProgress(st.progress, st.built, actorTime)
     }
     for (const [id, v] of structureVisuals.entries()) {
-      if (!liveStructIds.has(id)) {
-        actorLayer.remove(v.root)
-        structureVisuals.delete(id)
-      }
+      if (!liveStructIds.has(id)) { actorLayer.remove(v.root); structureVisuals.delete(id) }
     }
 
-    // Creatures
     const liveCreatureIds = new Set()
-    for (const c of sim.state.creatures) {
+    for (const c of s.creatures) {
       liveCreatureIds.add(c.id)
       let v = creatureVisuals.get(c.id)
       if (!v) {
@@ -247,66 +247,67 @@ export function createGameRenderer(world, sim, camCtrl, { canvas, assets = creat
       v.root.position.set(c.x, 0, c.z)
       v.root.rotation.y = c.facing
       v.setAnimation(c.animation, actorTime)
+      addPeek(c.x, 1.3, c.z, VIEW.PEEK_RADIUS * 1.25)
     }
     for (const [id, v] of creatureVisuals.entries()) {
-      if (!liveCreatureIds.has(id)) {
-        actorLayer.remove(v.root)
-        creatureVisuals.delete(id)
-      }
+      if (!liveCreatureIds.has(id)) { actorLayer.remove(v.root); creatureVisuals.delete(id) }
     }
 
-    // Fog of war smooth fade
-    for (const f of fogPlanes) {
-      const targetOpacity = sim.state.exploredRooms.has(f.room) ? 0 : FOG_STUB.UNEXPLORED_OPACITY
-      if (Math.abs(f.mat.opacity - targetOpacity) > 0.005) {
-        f.mat.opacity += (targetOpacity - f.mat.opacity) * Math.min(1, realDt * 4.5)
-      } else {
-        f.mat.opacity = targetOpacity
-      }
-      f.mesh.visible = f.mat.opacity > 0.01
+    // Fog of war: fade rooms in as they are explored.
+    let fogDirty = false
+    for (let i = 0; i < world.rooms.length; i++) {
+      const target = s.exploredRooms.has(world.rooms[i].id) ? 1 : 0
+      if (roomSeen[i] === target) continue
+      roomSeen[i] += (target - roomSeen[i]) * Math.min(1, realDt * 3.5)
+      if (Math.abs(roomSeen[i] - target) < 0.02) roomSeen[i] = target
+      paintRoom(world.rooms[i], roomSeen[i])
+      fogDirty = true
     }
+    if (fogDirty) fogTex.needsUpdate = true
 
-    // Hover cursor feedback
-    if (uiState.pointerWorld) {
-      cursorRing.visible = true
-      if (choosing && uiState.hoverBaseIndex !== null) {
-        const site = world.bases[uiState.hoverBaseIndex]
-        cursorRing.position.set(site.x, 0.08, site.z)
-        cursorRing.scale.setScalar(site.radius / 0.75)
-        cursorRing.material.color.set('#7ef7a5')
-      } else {
-        cursorRing.position.set(uiState.pointerWorld.x, 0.08, uiState.pointerWorld.z)
-        cursorRing.scale.setScalar(choosing ? 1.4 : 0.75)
-        cursorRing.material.color.set(choosing ? '#ffcf6b' : '#ffe57a')
-      }
-    } else {
-      cursorRing.visible = false
-    }
+    // Cursor feedback
+    hoverRing.material.uniforms.time.value = animTime
+    if (uiState.pointerWorld && !uiState.overUI) {
+      cursorRing.visible = !uiState.hoverEntity && !(choosing && uiState.hoverBaseIndex !== null)
+      cursorRing.position.set(uiState.pointerWorld.x, 0.035, uiState.pointerWorld.z)
+      if (tilted) addPeek(uiState.pointerWorld.x, 0.5, uiState.pointerWorld.z, 0.9)
+    } else cursorRing.visible = false
+    if (uiState.hoverEntity && !uiState.overUI) {
+      hoverRing.visible = true
+      hoverRing.position.set(uiState.hoverEntity.x, 0.04, uiState.hoverEntity.z)
+      hoverRing.userData.setRadius(uiState.hoverEntity.radius ?? 1)
+      hoverRing.userData.setColor(uiState.hoverEntity.color ?? '#9df5b4')
+    } else hoverRing.visible = false
 
-    if (uiState.hoverEntity) {
-      hoverTargetRing.visible = true
-      hoverTargetRing.position.set(uiState.hoverEntity.x, 0.09, uiState.hoverEntity.z)
-      hoverTargetRing.scale.setScalar(uiState.hoverEntity.radius ?? 1)
-      hoverTargetRing.material.color.set(uiState.hoverEntity.color ?? '#7ef7a5')
-    } else {
-      hoverTargetRing.visible = false
-    }
+    env.peekN.value = tilted ? peekCount : 0
 
-    const { x, z, span } = camCtrl.getState()
-    renderPass(x, z, span, 0, 0)
+    // Mood: close views are hazy and graded; the far map view is clear.
+    const close = 1 - THREE.MathUtils.smoothstep(view.span, VIEW.PLAY_MAX_SPAN * 0.75, VIEW.PLAY_MAX_SPAN * 1.5)
+    renderer.info.reset()
+    renderPass(view.x, view.z, view.span, view.angle, view.yaw, { closeup: close, haze: 0.5 * close, grade: 0.42 * close + 0.08 })
+    stats.calls = renderer.info.render.calls
+    stats.triangles = renderer.info.render.triangles
+    fpsFrames++; fpsTime += realDt
+    if (fpsTime >= 0.5) { stats.fps = fpsFrames / fpsTime; stats.frameMs = fpsTime / fpsFrames * 1000; fpsFrames = 0; fpsTime = 0 }
   }
 
   function resize() {
     renderer.setSize(innerWidth, innerHeight)
     camCtrl.apply()
   }
-
   addEventListener('resize', resize)
 
-  return {
-    renderer,
-    scene,
-    fixtures,
-    syncAndRender
+  // Graphics settings: {pixelRatio: 1..2, bloom: bool, grain: bool, samples: 0|2|4}
+  function applySettings(next) {
+    if (next.pixelRatio !== undefined) {
+      pixelRatio = Math.min(next.pixelRatio, devicePixelRatio)
+      renderer.setPixelRatio(pixelRatio)
+      renderer.setSize(innerWidth, innerHeight)
+    }
+    if (next.bloom !== undefined) quality.bloom = next.bloom ? 0.5 : 0
+    if (next.grain !== undefined) quality.grain = next.grain ? 0.016 : 0
   }
+  applySettings(settings)
+
+  return { renderer, scene, fixtures, syncAndRender, applySettings, stats, unitVisuals, env, quality }
 }

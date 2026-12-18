@@ -8,6 +8,19 @@ export const ANIMATIONS = Object.freeze({
   PLANT_FLAG: 'plant-flag'
 })
 
+// Camera and view. TILT_DEG is the one value that sets the viewing angle: degrees away from
+// straight down (0 = top-down map, 30-45 = side-front view of people and walls).
+export const VIEW = Object.freeze({
+  TILT_DEG: 40,
+  YAW_DEG: 24,          // turn around the vertical axis, so both wall directions show a face
+  FOV_DEG: 26,          // narrow lens: little distortion, still real perspective
+  START_SPAN: 30,       // metres of floor visible top to bottom at the focus point
+  MIN_SPAN: 9,
+  PLAY_MAX_SPAN: 78,    // beyond this the camera flattens toward a map view
+  WALL_CUT_HEIGHT: 1.45, // walls are cut to this height so rooms stay readable
+  PEEK_RADIUS: 1.25     // walls in front of a person are faded inside this radius (m)
+})
+
 // Real-time clock: 1 real second at 1x = 6 in-game minutes (1 day = 4 real minutes at 1x).
 export const CLOCK = Object.freeze({
   START_MINUTE: 8 * 60, // Day 1, 08:00

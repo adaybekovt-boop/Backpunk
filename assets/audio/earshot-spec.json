@@ -1,0 +1,1534 @@
+{
+ "sounds": [
+  {
+   "name": "amb_hum_a",
+   "recipe": {
+    "name": "amb_hum_a",
+    "says": "the electric hum and buzz of fluorescent tube lights in an empty office",
+    "layers": [
+     {
+      "sound": "fridge/hum",
+      "dur": 14,
+      "lowpass": 2500
+     },
+     {
+      "source": "sine",
+      "hz": 120,
+      "dur": 14,
+      "gain": -5
+     },
+     {
+      "source": "sine",
+      "hz": 60,
+      "dur": 14,
+      "gain": -12
+     },
+     {
+      "sound": "laser/beam",
+      "pitch": -10,
+      "dur": 14,
+      "gain": -12,
+      "lowpass": 4000,
+      "highpass": 200
+     },
+     {
+      "sound": "water/sizzle",
+      "pitch": 5,
+      "highpass": 3000,
+      "gain": -20,
+      "scatter": {
+       "rate": 0.6,
+       "dur": 14,
+       "pitch": 2,
+       "gain": 8,
+       "grain": 0.08
+      }
+     }
+    ],
+    "kind": "ambience",
+    "dur": 14,
+    "space": "room"
+   }
+  },
+  {
+   "name": "amb_hum_b",
+   "recipe": {
+    "name": "amb_hum_b",
+    "says": "the electric hum and buzz of an old fluorescent tube light with a failing ballast",
+    "layers": [
+     {
+      "sound": "fridge/hum",
+      "seed": 1,
+      "dur": 14,
+      "pitch": -2,
+      "lowpass": 2000
+     },
+     {
+      "source": "sine",
+      "hz": 100,
+      "dur": 14,
+      "gain": -8
+     },
+     {
+      "source": "sine",
+      "hz": 50,
+      "dur": 14,
+      "gain": -13
+     },
+     {
+      "sound": "fly/buzz",
+      "pitch": -17,
+      "seed": 2,
+      "gain": -11,
+      "lowpass": 2500,
+      "highpass": 180
+     },
+     {
+      "sound": "fly/buzz",
+      "pitch": -17,
+      "seed": 3,
+      "at": 7,
+      "gain": -12,
+      "lowpass": 2500,
+      "highpass": 180
+     },
+     {
+      "sound": "water/sizzle",
+      "pitch": 7,
+      "seed": 1,
+      "highpass": 3500,
+      "gain": -19,
+      "scatter": {
+       "rate": 1.4,
+       "dur": 14,
+       "pitch": 3,
+       "gain": 10,
+       "grain": 0.05
+      }
+     },
+     {
+      "sound": "tick/switch",
+      "pitch": -3,
+      "gain": -18,
+      "scatter": {
+       "rate": 0.5,
+       "dur": 14,
+       "pitch": 2,
+       "gain": 6
+      }
+     }
+    ],
+    "kind": "ambience",
+    "dur": 14,
+    "space": "room"
+   }
+  },
+  {
+   "name": "amb_room",
+   "recipe": {
+    "name": "amb_room",
+    "says": "the low rumble of air handling in a large empty building, a quiet room tone",
+    "layers": [
+     {
+      "sound": "room_tone/quiet",
+      "dur": 20,
+      "lowpass": 1200
+     },
+     {
+      "source": "noise",
+      "color": "brown",
+      "dur": 20,
+      "lowpass": 140,
+      "gain": -4
+     },
+     {
+      "source": "noise",
+      "color": "pink",
+      "dur": 20,
+      "lowpass": 600,
+      "highpass": 150,
+      "gain": -14
+     }
+    ],
+    "kind": "ambience",
+    "dur": 20,
+    "space": "hall"
+   }
+  },
+  {
+   "name": "amb_pool",
+   "recipe": {
+    "name": "amb_pool",
+    "says": "water dripping in a large empty tiled swimming pool hall, reverberant",
+    "layers": [
+     {
+      "sound": "underwater/deep",
+      "dur": 20,
+      "lowpass": 500,
+      "gain": -10
+     },
+     {
+      "sound": "water/drop",
+      "gain": -2,
+      "scatter": {
+       "rate": 0.55,
+       "dur": 20,
+       "pitch": 4,
+       "gain": 10,
+       "pan": 0.7
+      }
+     },
+     {
+      "sound": "drip/plink",
+      "gain": -6,
+      "scatter": {
+       "rate": 0.5,
+       "dur": 20,
+       "pitch": 5,
+       "gain": 10,
+       "pan": 0.8
+      }
+     },
+     {
+      "source": "noise",
+      "color": "brown",
+      "dur": 20,
+      "lowpass": 200,
+      "gain": -14
+     }
+    ],
+    "kind": "ambience",
+    "dur": 20,
+    "space": "cathedral"
+   }
+  },
+  {
+   "name": "amb_red",
+   "recipe": {
+    "name": "amb_red",
+    "says": "a deep dark ominous low drone",
+    "layers": [
+     {
+      "sound": "space_hum/ship",
+      "pitch": -9,
+      "lowpass": 500
+     },
+     {
+      "source": "sine",
+      "hz": 41,
+      "dur": 18,
+      "gain": -6
+     },
+     {
+      "source": "sine",
+      "hz": 61.5,
+      "dur": 18,
+      "gain": -14
+     },
+     {
+      "source": "noise",
+      "color": "brown",
+      "dur": 18,
+      "lowpass": 110,
+      "gain": -8,
+      "level": [
+       [
+        0,
+        -6
+       ],
+       [
+        6,
+        0
+       ],
+       [
+        12,
+        -5
+       ],
+       [
+        18,
+        -6
+       ]
+      ]
+     }
+    ],
+    "kind": "ambience",
+    "dur": 18,
+    "space": "hall"
+   }
+  },
+  {
+   "name": "fire_loop",
+   "sound": "fire/camp",
+   "dur": 12
+  },
+  {
+   "name": "jammer_hum",
+   "recipe": {
+    "name": "jammer_hum",
+    "says": "an electronic device emitting a pulsing electrical hum and buzz",
+    "layers": [
+     {
+      "source": "sine",
+      "hz": 90,
+      "dur": 8,
+      "gain": -4,
+      "spin": {
+       "rate": 7,
+       "depth": 0.35,
+       "shape": "smooth"
+      }
+     },
+     {
+      "sound": "laser/beam",
+      "pitch": -12,
+      "dur": 8,
+      "lowpass": 2200,
+      "gain": -6,
+      "spin": {
+       "rate": 7,
+       "depth": 0.5,
+       "shape": "smooth"
+      }
+     },
+     {
+      "source": "noise",
+      "color": "pink",
+      "dur": 8,
+      "lowpass": 3000,
+      "highpass": 900,
+      "gain": -20
+     }
+    ],
+    "kind": "ambience",
+    "dur": 8,
+    "space": "dry"
+   }
+  },
+  {
+   "name": "far_door",
+   "recipe": "door_slam_hall"
+  },
+  {
+   "name": "far_clank",
+   "recipe": {
+    "name": "far_clank",
+    "says": "a metal pipe clanking far away in a big empty building",
+    "layers": [
+     {
+      "sound": "metal/drop",
+      "pitch": -5,
+      "lowpass": 3500
+     },
+     {
+      "sound": "knock/hollow",
+      "pitch": -7,
+      "at": 0.02,
+      "gain": -8
+     }
+    ],
+    "space": "cathedral"
+   }
+  },
+  {
+   "name": "far_knock",
+   "recipe": {
+    "name": "far_knock",
+    "says": "two dull knocks on a metal pipe far away",
+    "layers": [
+     {
+      "sound": "knock/hollow",
+      "pitch": -9,
+      "events": {
+       "count": 2,
+       "gap": 0.42,
+       "softer": 0.3,
+       "loose": 0.2
+      },
+      "lowpass": 2500
+     },
+     {
+      "sound": "tick/metal",
+      "pitch": -12,
+      "gain": -10,
+      "lowpass": 3000
+     }
+    ],
+    "space": "cathedral"
+   }
+  },
+  {
+   "name": "far_thud",
+   "recipe": {
+    "name": "far_thud",
+    "says": "a heavy muffled thud far away behind walls",
+    "layers": [
+     {
+      "sound": "land/heavy",
+      "pitch": -4,
+      "lowpass": 420
+     },
+     {
+      "source": "noise",
+      "color": "brown",
+      "dur": 1.4,
+      "lowpass": 110,
+      "gain": -12,
+      "decay": 1.1
+     }
+    ],
+    "space": "hall"
+   }
+  },
+  {
+   "name": "far_scrape",
+   "recipe": {
+    "name": "far_scrape",
+    "says": "something heavy dragged scraping across a floor far away",
+    "layers": [
+     {
+      "sound": "drawer/wood",
+      "pitch": -7,
+      "stretch": 1.8
+     }
+    ],
+    "space": "hall"
+   }
+  },
+  {
+   "name": "far_groan",
+   "recipe": {
+    "name": "far_groan",
+    "says": "a faint low unidentifiable groan echoing far away",
+    "layers": [
+     {
+      "sound": "door/creak",
+      "pitch": -12,
+      "lowpass": 1100,
+      "gain": -3
+     },
+     {
+      "sound": "yawn/person",
+      "pitch": -10,
+      "lowpass": 650,
+      "gain": -7,
+      "at": 0.4
+     }
+    ],
+    "space": "cathedral"
+   }
+  },
+  {
+   "name": "tink_1",
+   "recipe": {
+    "name": "tink_1",
+    "says": "a fluorescent tube flickering with a small glassy tink",
+    "layers": [
+     {
+      "sound": "tick/glass",
+      "pitch": 5,
+      "seed": 0,
+      "gain": -4
+     },
+     {
+      "sound": "tick/switch",
+      "pitch": -2,
+      "seed": 0,
+      "at": 0.0,
+      "gain": 0
+     },
+     {
+      "sound": "water/sizzle",
+      "pitch": 7,
+      "highpass": 3500,
+      "cut": [
+       0.1,
+       0.28
+      ],
+      "at": 0.03,
+      "gain": -12,
+      "decay": 0.15
+     }
+    ],
+    "space": "room"
+   }
+  },
+  {
+   "name": "tink_2",
+   "recipe": {
+    "name": "tink_2",
+    "says": "a fluorescent tube flickering with a small glassy tink",
+    "layers": [
+     {
+      "sound": "tick/glass",
+      "pitch": 7,
+      "seed": 1,
+      "gain": -4
+     },
+     {
+      "sound": "tick/switch",
+      "pitch": -2,
+      "seed": 1,
+      "at": 0.0,
+      "gain": 0
+     },
+     {
+      "sound": "water/sizzle",
+      "pitch": 7,
+      "highpass": 3500,
+      "cut": [
+       0.1,
+       0.28
+      ],
+      "at": 0.03,
+      "gain": -12,
+      "decay": 0.15
+     }
+    ],
+    "space": "room"
+   }
+  },
+  {
+   "name": "step_carpet_1",
+   "recipe": {
+    "name": "step_carpet_1",
+    "says": "a soft footstep on carpet",
+    "layers": [
+     {
+      "sound": "step/concrete",
+      "seed": 0,
+      "pitch": -3,
+      "lowpass": 750
+     },
+     {
+      "sound": "cloth/rustle",
+      "seed": 0,
+      "cut": [
+       0.0,
+       0.16
+      ],
+      "gain": -15,
+      "lowpass": 2500,
+      "decay": 0.12
+     },
+     {
+      "sound": "thump/soft",
+      "seed": 0,
+      "pitch": -2,
+      "gain": -6
+     }
+    ],
+    "space": "dry"
+   }
+  },
+  {
+   "name": "step_hard_1",
+   "sound": "step/concrete",
+   "seed": 0
+  },
+  {
+   "name": "step_wet_1",
+   "recipe": {
+    "name": "step_wet_1",
+    "says": "a footstep on wet tiles",
+    "layers": [
+     {
+      "sound": "step/tile",
+      "seed": 0,
+      "pitch": -2,
+      "cut": [
+       0,
+       0.3
+      ],
+      "decay": 0.18
+     },
+     {
+      "sound": "step/puddle",
+      "seed": 0,
+      "cut": [
+       0,
+       0.32
+      ],
+      "gain": -9,
+      "highpass": 700,
+      "decay": 0.22
+     }
+    ],
+    "space": "room"
+   }
+  },
+  {
+   "name": "step_carpet_2",
+   "recipe": {
+    "name": "step_carpet_2",
+    "says": "a soft footstep on carpet",
+    "layers": [
+     {
+      "sound": "step/concrete",
+      "seed": 1,
+      "pitch": -3,
+      "lowpass": 750
+     },
+     {
+      "sound": "cloth/rustle",
+      "seed": 1,
+      "cut": [
+       0.0,
+       0.16
+      ],
+      "gain": -15,
+      "lowpass": 2500,
+      "decay": 0.12
+     },
+     {
+      "sound": "thump/soft",
+      "seed": 1,
+      "pitch": -2,
+      "gain": -6
+     }
+    ],
+    "space": "dry"
+   }
+  },
+  {
+   "name": "step_hard_2",
+   "sound": "step/concrete",
+   "seed": 1
+  },
+  {
+   "name": "step_wet_2",
+   "recipe": {
+    "name": "step_wet_2",
+    "says": "a footstep on wet tiles",
+    "layers": [
+     {
+      "sound": "step/tile",
+      "seed": 1,
+      "pitch": -2,
+      "cut": [
+       0,
+       0.3
+      ],
+      "decay": 0.18
+     },
+     {
+      "sound": "step/puddle",
+      "seed": 1,
+      "cut": [
+       0,
+       0.32
+      ],
+      "gain": -9,
+      "highpass": 700,
+      "decay": 0.22
+     }
+    ],
+    "space": "room"
+   }
+  },
+  {
+   "name": "step_carpet_3",
+   "recipe": {
+    "name": "step_carpet_3",
+    "says": "a soft footstep on carpet",
+    "layers": [
+     {
+      "sound": "step/concrete",
+      "seed": 2,
+      "pitch": -3,
+      "lowpass": 750
+     },
+     {
+      "sound": "cloth/rustle",
+      "seed": 2,
+      "cut": [
+       0.0,
+       0.16
+      ],
+      "gain": -15,
+      "lowpass": 2500,
+      "decay": 0.12
+     },
+     {
+      "sound": "thump/soft",
+      "seed": 2,
+      "pitch": -2,
+      "gain": -6
+     }
+    ],
+    "space": "dry"
+   }
+  },
+  {
+   "name": "step_hard_3",
+   "sound": "step/concrete",
+   "seed": 2
+  },
+  {
+   "name": "step_wet_3",
+   "recipe": {
+    "name": "step_wet_3",
+    "says": "a footstep on wet tiles",
+    "layers": [
+     {
+      "sound": "step/tile",
+      "seed": 2,
+      "pitch": -2,
+      "cut": [
+       0,
+       0.3
+      ],
+      "decay": 0.18
+     },
+     {
+      "sound": "step/puddle",
+      "seed": 2,
+      "cut": [
+       0,
+       0.32
+      ],
+      "gain": -9,
+      "highpass": 700,
+      "decay": 0.22
+     }
+    ],
+    "space": "room"
+   }
+  },
+  {
+   "name": "step_carpet_4",
+   "recipe": {
+    "name": "step_carpet_4",
+    "says": "a soft footstep on carpet",
+    "layers": [
+     {
+      "sound": "step/concrete",
+      "seed": 3,
+      "pitch": -3,
+      "lowpass": 750
+     },
+     {
+      "sound": "cloth/rustle",
+      "seed": 3,
+      "cut": [
+       0.0,
+       0.16
+      ],
+      "gain": -15,
+      "lowpass": 2500,
+      "decay": 0.12
+     },
+     {
+      "sound": "thump/soft",
+      "seed": 3,
+      "pitch": -2,
+      "gain": -6
+     }
+    ],
+    "space": "dry"
+   }
+  },
+  {
+   "name": "step_hard_4",
+   "sound": "step/concrete",
+   "seed": 3
+  },
+  {
+   "name": "step_wet_4",
+   "recipe": {
+    "name": "step_wet_4",
+    "says": "a footstep on wet tiles",
+    "layers": [
+     {
+      "sound": "step/tile",
+      "seed": 3,
+      "pitch": -2,
+      "cut": [
+       0,
+       0.3
+      ],
+      "decay": 0.18
+     },
+     {
+      "sound": "step/puddle",
+      "seed": 3,
+      "cut": [
+       0,
+       0.32
+      ],
+      "gain": -9,
+      "highpass": 700,
+      "decay": 0.22
+     }
+    ],
+    "space": "room"
+   }
+  },
+  {
+   "name": "step_carpet_5",
+   "recipe": {
+    "name": "step_carpet_5",
+    "says": "a soft footstep on carpet",
+    "layers": [
+     {
+      "sound": "step/concrete",
+      "seed": 4,
+      "pitch": -3,
+      "lowpass": 750
+     },
+     {
+      "sound": "cloth/rustle",
+      "seed": 4,
+      "cut": [
+       0.0,
+       0.16
+      ],
+      "gain": -15,
+      "lowpass": 2500,
+      "decay": 0.12
+     },
+     {
+      "sound": "thump/soft",
+      "seed": 4,
+      "pitch": -2,
+      "gain": -6
+     }
+    ],
+    "space": "dry"
+   }
+  },
+  {
+   "name": "step_hard_5",
+   "sound": "step/concrete",
+   "seed": 4
+  },
+  {
+   "name": "step_wet_5",
+   "recipe": {
+    "name": "step_wet_5",
+    "says": "a footstep on wet tiles",
+    "layers": [
+     {
+      "sound": "step/tile",
+      "seed": 4,
+      "pitch": -2,
+      "cut": [
+       0,
+       0.3
+      ],
+      "decay": 0.18
+     },
+     {
+      "sound": "step/puddle",
+      "seed": 4,
+      "cut": [
+       0,
+       0.32
+      ],
+      "gain": -9,
+      "highpass": 700,
+      "decay": 0.22
+     }
+    ],
+    "space": "room"
+   }
+  },
+  {
+   "name": "rustle_1",
+   "sound": "cloth/rustle",
+   "seed": 0
+  },
+  {
+   "name": "rustle_2",
+   "sound": "cloth/rustle",
+   "seed": 1
+  },
+  {
+   "name": "rustle_3",
+   "sound": "cloth/rustle",
+   "seed": 2
+  },
+  {
+   "name": "fire_ignite",
+   "recipe": {
+    "name": "fire_ignite",
+    "says": "a match struck and a campfire catching with a whoosh of flame",
+    "layers": [
+     {
+      "sound": "match/strike",
+      "gain": -4
+     },
+     {
+      "sound": "fire/whoosh",
+      "pitch": -3,
+      "at": 0.55
+     }
+    ],
+    "space": "room"
+   }
+  },
+  {
+   "name": "flag_plant",
+   "recipe": {
+    "name": "flag_plant",
+    "says": "a flag pole driven into the floor and its cloth flapping",
+    "layers": [
+     {
+      "sound": "hit/wood",
+      "pitch": -6
+     },
+     {
+      "sound": "knock/hollow",
+      "pitch": -9,
+      "gain": -5
+     },
+     {
+      "sound": "cloth/flag",
+      "at": 0.12,
+      "gain": -7,
+      "cut": [
+       0,
+       0.9
+      ],
+      "fade_out": 0.3
+     }
+    ],
+    "space": "room"
+   }
+  },
+  {
+   "name": "pickup",
+   "recipe": {
+    "name": "pickup",
+    "says": "someone rummaging and lifting an object",
+    "layers": [
+     {
+      "sound": "cloth/rustle",
+      "seed": 1
+     },
+     {
+      "sound": "knock/soft",
+      "pitch": -4,
+      "at": 0.3,
+      "gain": -6
+     }
+    ],
+    "space": "dry"
+   }
+  },
+  {
+   "name": "deliver",
+   "recipe": {
+    "name": "deliver",
+    "says": "a heavy bag set down on the floor",
+    "layers": [
+     {
+      "sound": "bag/drop"
+     },
+     {
+      "sound": "cloth/rustle",
+      "seed": 2,
+      "cut": [
+       0,
+       0.3
+      ],
+      "at": 0.1,
+      "gain": -10,
+      "decay": 0.2
+     }
+    ],
+    "space": "dry"
+   }
+  },
+  {
+   "name": "dismantle",
+   "recipe": {
+    "name": "dismantle",
+    "says": "wood creaking and cracking apart with a piece of metal falling",
+    "layers": [
+     {
+      "sound": "door/creak",
+      "cut": [
+       0.1,
+       0.9
+      ],
+      "pitch": 2,
+      "gain": -3,
+      "fade_in": 0.03,
+      "fade_out": 0.06
+     },
+     {
+      "sound": "break/crate",
+      "pitch": -3,
+      "at": 0.7
+     },
+     {
+      "sound": "twigs/snap",
+      "pitch": -5,
+      "at": 0.62,
+      "gain": -4
+     },
+     {
+      "sound": "metal/drop",
+      "pitch": 2,
+      "at": 1.1,
+      "gain": -12
+     }
+    ],
+    "space": "room"
+   }
+  },
+  {
+   "name": "work_hit_1",
+   "recipe": {
+    "name": "work_hit_1",
+    "says": "a hammer hitting a nail into wood once",
+    "layers": [
+     {
+      "sound": "hammer/nail",
+      "seed": 0,
+      "cut": [
+       0,
+       0.45
+      ],
+      "decay": 0.3
+     }
+    ],
+    "space": "room"
+   }
+  },
+  {
+   "name": "work_hit_2",
+   "recipe": {
+    "name": "work_hit_2",
+    "says": "a hammer hitting a nail into wood once",
+    "layers": [
+     {
+      "sound": "hammer/nail",
+      "seed": 1,
+      "cut": [
+       0,
+       0.45
+      ],
+      "decay": 0.3
+     }
+    ],
+    "space": "room"
+   }
+  },
+  {
+   "name": "work_hit_3",
+   "recipe": {
+    "name": "work_hit_3",
+    "says": "a hammer hitting a nail into wood once",
+    "layers": [
+     {
+      "sound": "hammer/nail",
+      "seed": 2,
+      "cut": [
+       0,
+       0.45
+      ],
+      "decay": 0.3
+     }
+    ],
+    "space": "room"
+   }
+  },
+  {
+   "name": "build_done",
+   "recipe": {
+    "name": "build_done",
+    "says": "two hammer knocks on wood and a metal latch closing",
+    "layers": [
+     {
+      "sound": "hit/wood",
+      "pitch": -3,
+      "events": {
+       "count": 2,
+       "gap": 0.2,
+       "softer": 0.1
+      }
+     },
+     {
+      "sound": "lock/latch",
+      "pitch": -3,
+      "at": 0.5,
+      "gain": -3
+     }
+    ],
+    "space": "room"
+   }
+  },
+  {
+   "name": "rescue",
+   "recipe": {
+    "name": "rescue",
+    "says": "a person breathing out slowly",
+    "layers": [
+     {
+      "sound": "yawn/person",
+      "cut": [
+       1.2,
+       3.0
+      ],
+      "fade_in": 0.2,
+      "fade_out": 0.5
+     },
+     {
+      "sound": "cloth/rustle",
+      "seed": 2,
+      "at": 0.5,
+      "gain": -12,
+      "lowpass": 3000
+     }
+    ],
+    "space": "dry"
+   }
+  },
+  {
+   "name": "eat",
+   "recipe": {
+    "name": "eat",
+    "says": "a food wrapper opened and a bite",
+    "layers": [
+     {
+      "sound": "paper/crumple",
+      "cut": [
+       0,
+       0.5
+      ],
+      "gain": -6,
+      "fade_out": 0.1
+     },
+     {
+      "sound": "apple/bite",
+      "at": 0.45,
+      "gain": -3,
+      "lowpass": 5000
+     }
+    ],
+    "space": "dry"
+   }
+  },
+  {
+   "name": "ui_click",
+   "recipe": {
+    "name": "ui_click",
+    "says": "a small switch flipped",
+    "layers": [
+     {
+      "sound": "switch/small",
+      "pitch": -4,
+      "lowpass": 5200
+     }
+    ],
+    "space": "dry"
+   }
+  },
+  {
+   "name": "ui_hover",
+   "recipe": {
+    "name": "ui_hover",
+    "says": "a tiny dry tick",
+    "layers": [
+     {
+      "sound": "tick/wood",
+      "pitch": -5,
+      "lowpass": 3500
+     }
+    ],
+    "space": "dry"
+   }
+  },
+  {
+   "name": "ui_select",
+   "recipe": {
+    "name": "ui_select",
+    "says": "a mechanical push button pressed and released",
+    "layers": [
+     {
+      "sound": "switch/push",
+      "pitch": -3,
+      "lowpass": 5200
+     }
+    ],
+    "space": "dry"
+   }
+  },
+  {
+   "name": "ui_confirm",
+   "recipe": {
+    "name": "ui_confirm",
+    "says": "a switch on a panel flipped",
+    "layers": [
+     {
+      "sound": "switch/panel",
+      "pitch": -4,
+      "lowpass": 5200
+     }
+    ],
+    "space": "dry"
+   }
+  },
+  {
+   "name": "ui_deny",
+   "recipe": {
+    "name": "ui_deny",
+    "says": "two dull heavy knocks",
+    "layers": [
+     {
+      "sound": "error/knock",
+      "pitch": -4,
+      "lowpass": 3000
+     }
+    ],
+    "space": "dry"
+   }
+  },
+  {
+   "name": "ui_open",
+   "recipe": {
+    "name": "ui_open",
+    "says": "a panel sliding open",
+    "layers": [
+     {
+      "sound": "slide/panel",
+      "pitch": -4,
+      "lowpass": 5200
+     }
+    ],
+    "space": "dry"
+   }
+  },
+  {
+   "name": "ui_close",
+   "recipe": {
+    "name": "ui_close",
+    "says": "a heavy book shut",
+    "layers": [
+     {
+      "sound": "book/shut",
+      "pitch": -3,
+      "lowpass": 5200
+     }
+    ],
+    "space": "dry"
+   }
+  },
+  {
+   "name": "ui_pause",
+   "recipe": {
+    "name": "ui_pause",
+    "says": "a heavy switch flipped",
+    "layers": [
+     {
+      "sound": "switch/heater",
+      "pitch": -5,
+      "lowpass": 5200
+     }
+    ],
+    "space": "dry"
+   }
+  },
+  {
+   "name": "ui_resume",
+   "recipe": {
+    "name": "ui_resume",
+    "says": "a rocker switch flipped",
+    "layers": [
+     {
+      "sound": "switch/power_strip",
+      "pitch": -4,
+      "lowpass": 5200
+     }
+    ],
+    "space": "dry"
+   }
+  },
+  {
+   "name": "ui_speed",
+   "recipe": {
+    "name": "ui_speed",
+    "says": "a dial turned one notch",
+    "layers": [
+     {
+      "sound": "dial/click",
+      "pitch": -4,
+      "lowpass": 5200
+     }
+    ],
+    "space": "dry"
+   }
+  },
+  {
+   "name": "ui_start",
+   "recipe": {
+    "name": "ui_start",
+    "says": "a huge industrial power switch thrown in a large hall",
+    "layers": [
+     {
+      "sound": "switch/industrial",
+      "pitch": -2,
+      "lowpass": 6000
+     }
+    ],
+    "space": "hall"
+   }
+  },
+  {
+   "name": "creature_spawn",
+   "recipe": {
+    "name": "creature_spawn",
+    "says": "a low ominous swell of rumbling air growing slowly",
+    "layers": [
+     {
+      "source": "noise",
+      "color": "brown",
+      "dur": 5.5,
+      "lowpass": [
+       60,
+       260
+      ],
+      "swell": 3.8,
+      "decay": 1.5
+     },
+     {
+      "sound": "yawn/person",
+      "pitch": -14,
+      "reverse": true,
+      "lowpass": 600,
+      "gain": -8,
+      "at": 0.8
+     },
+     {
+      "sound": "whoosh/long",
+      "pitch": -12,
+      "reverse": true,
+      "gain": -9,
+      "at": 1.0,
+      "lowpass": 900
+     },
+     {
+      "source": "sine",
+      "hz": 38,
+      "dur": 5.5,
+      "gain": -8,
+      "swell": 4.0,
+      "decay": 1.2
+     }
+    ],
+    "space": "cathedral"
+   }
+  },
+  {
+   "name": "creature_idle_1",
+   "recipe": {
+    "name": "creature_idle_1",
+    "says": "a monster growling low with clicking sounds",
+    "layers": [
+     {
+      "recipe": "monster_growl",
+      "pitch": 0,
+      "lowpass": 1800,
+      "cut": [
+       0,
+       2.2
+      ],
+      "fade_out": 0.5
+     },
+     {
+      "sound": "tick/wood",
+      "seed": 0,
+      "pitch": -7,
+      "gain": -9,
+      "at": 0.4,
+      "scatter": {
+       "rate": 12,
+       "rate_to": 5,
+       "dur": 0.9,
+       "pitch": 2,
+       "gain": 6
+      }
+     }
+    ],
+    "space": "hall"
+   }
+  },
+  {
+   "name": "creature_idle_2",
+   "recipe": {
+    "name": "creature_idle_2",
+    "says": "a monster growling low with clicking sounds",
+    "layers": [
+     {
+      "recipe": "monster_growl",
+      "pitch": -2,
+      "lowpass": 1800,
+      "cut": [
+       0,
+       2.2
+      ],
+      "fade_out": 0.5
+     },
+     {
+      "sound": "tick/wood",
+      "seed": 1,
+      "pitch": -7,
+      "gain": -9,
+      "at": 0.65,
+      "scatter": {
+       "rate": 10,
+       "rate_to": 5,
+       "dur": 0.9,
+       "pitch": 2,
+       "gain": 6
+      }
+     }
+    ],
+    "space": "hall"
+   }
+  },
+  {
+   "name": "creature_idle_3",
+   "recipe": {
+    "name": "creature_idle_3",
+    "says": "a monster growling low with clicking sounds",
+    "layers": [
+     {
+      "recipe": "monster_growl",
+      "pitch": 1,
+      "lowpass": 1800,
+      "cut": [
+       0,
+       2.2
+      ],
+      "fade_out": 0.5
+     },
+     {
+      "sound": "tick/wood",
+      "seed": 2,
+      "pitch": -7,
+      "gain": -9,
+      "at": 0.9,
+      "scatter": {
+       "rate": 8,
+       "rate_to": 5,
+       "dur": 0.9,
+       "pitch": 2,
+       "gain": 6
+      }
+     }
+    ],
+    "space": "hall"
+   }
+  },
+  {
+   "name": "creature_hit",
+   "recipe": {
+    "name": "creature_hit",
+    "says": "something heavy slamming into a wooden barricade",
+    "layers": [
+     {
+      "sound": "land/wood",
+      "pitch": -5
+     },
+     {
+      "sound": "hit/wood",
+      "pitch": -8,
+      "gain": -3
+     },
+     {
+      "sound": "break/crate",
+      "pitch": -4,
+      "gain": -11,
+      "at": 0.03
+     },
+     {
+      "sound": "boom/heavy",
+      "pitch": -3,
+      "lowpass": 220,
+      "gain": -8
+     }
+    ],
+    "space": "room"
+   }
+  },
+  {
+   "name": "creature_repelled",
+   "recipe": {
+    "name": "creature_repelled",
+    "says": "a creature hissing and retreating",
+    "layers": [
+     {
+      "sound": "cat/hiss",
+      "pitch": -8,
+      "glide": -13,
+      "fade_out": 0.5
+     },
+     {
+      "sound": "lion/roar",
+      "pitch": -9,
+      "lowpass": 1800,
+      "gain": -10,
+      "cut": [
+       0,
+       1.3
+      ],
+      "fade_out": 0.5
+     },
+     {
+      "sound": "step/concrete",
+      "pitch": -6,
+      "gain": -10,
+      "at": 0.7,
+      "events": {
+       "count": 5,
+       "gap": 0.13,
+       "softer": 0.5,
+       "faster": 1.1
+      },
+      "lowpass": 1500
+     }
+    ],
+    "space": "hall"
+   }
+  },
+  {
+   "name": "gameover",
+   "recipe": {
+    "name": "gameover",
+    "says": "a heavy power switch thrown and a deep boom dying away in a large empty hall",
+    "layers": [
+     {
+      "sound": "switch/industrial",
+      "pitch": -5,
+      "gain": -4
+     },
+     {
+      "sound": "boom/heavy",
+      "pitch": -5,
+      "at": 0.1
+     },
+     {
+      "source": "sine",
+      "hz": 36,
+      "dur": 4.5,
+      "at": 0.1,
+      "gain": -8,
+      "decay": 3.8
+     },
+     {
+      "source": "noise",
+      "color": "brown",
+      "dur": 5,
+      "at": 0.1,
+      "lowpass": 130,
+      "gain": -12,
+      "decay": 4.2
+     }
+    ],
+    "space": "cathedral"
+   }
+  }
+ ]
+}

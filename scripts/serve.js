@@ -4,12 +4,12 @@ import { pathToFileURL } from 'node:url'
 import { generate } from '../src/generate.js'
 
 const types={'.js':'text/javascript','.html':'text/html','.json':'application/json','.gltf':'model/gltf+json',
-  '.bin':'application/octet-stream','.jpg':'image/jpeg','.png':'image/png'}
+  '.bin':'application/octet-stream','.jpg':'image/jpeg','.png':'image/png','.glb':'model/gltf-binary','.wav':'audio/wav','.mp3':'audio/mpeg','.ogg':'audio/ogg','.svg':'image/svg+xml','.webp':'image/webp','.css':'text/css'}
 // Served paths: the page, project sources, three.js and its example modules, and the CC0 assets.
 const allowed=file=>['/index.html','/viewer.html','/node_modules/three/build/three.module.js','/node_modules/three/build/three.core.js'].includes(file)
   || /^\/src\/(?:[a-z0-9-]+\/)?[a-z0-9-]+\.js$/.test(file)
   || /^\/node_modules\/three\/examples\/jsm\/[\w/.-]+\.js$/.test(file)
-  || /^\/assets\/[\w/.-]+\.(?:json|gltf|bin|jpg|png)$/.test(file)
+  || /^\/assets\/[\w/.-]+\.(?:json|gltf|glb|bin|jpg|png|webp|svg|wav|mp3|ogg|css)$/.test(file)
 
 export function start(port=4173) {
   const server=createServer(async (req,res)=>{

@@ -17,8 +17,18 @@ export const env={
   // Up to four dynamic fires: position + reach, colour * intensity. Fixed count, no recompiles.
   fireP:{value:[0,1,2,3].map(()=>new THREE.Vector4(0,-100,0,1))},
   fireC:{value:[0,1,2,3].map(()=>new THREE.Vector3())},
+  // Game view (see src/game/render.js). wallCut: height walls are cut to, 0 = off.
+  wallCut:{value:0},
+  hazeGain:{value:-1},                             // >=0 overrides the haze strength
+  // Peek holes: things between the camera and these points (xyz, radius) are dithered away.
+  peek:{value:Array.from({length:16},()=>new THREE.Vector4(0,-100,0,1))},
+  peekN:{value:0},
+  // Fog of war: R = how well a room is known, laid over the bake frame.
+  exploredMap:{value:white()},
 }
 export const MAX_FIRES=4
+export const MAX_PEEK=16
+function white(){const t=new THREE.DataTexture(new Uint8Array([255,255,255,255]),1,1);t.needsUpdate=true;return t}
 
 export function setBake(bake){
   env.bakeIrr.value=bake.irradiance
@@ -35,7 +45,10 @@ uniform vec4 fireP[4];
 uniform vec3 fireC[4];
 uniform float bakeK;
 uniform vec4 bakeFrame,shot,fog;
-uniform float mood;
+uniform float mood,hazeGain;
+uniform vec4 peek[16];
+uniform int peekN;
+uniform sampler2D exploredMap;
 uniform vec3 toCam,ambient;
 uniform float time,bounceGain,lift;
 varying vec3 vBakeWP;
@@ -46,7 +59,7 @@ float hazeNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
 vec2 bakeUV(vec2 xz){return (xz-bakeFrame.xy)/bakeFrame.zw;}
 // Dense, slow haze. Thicker away from the focus and below it, lit from inside by the baked light.
 vec3 applyHaze(vec3 col,vec3 wp){
-  float k=max(shot.w,mood);
+  float k=hazeGain>=0.?hazeGain:max(shot.w,mood);
   if(k<.001)return col;
   vec3 focus=vec3(shot.x,0.,shot.y);
   float behind=max(0.,-dot(wp-focus,toCam));
@@ -63,7 +76,7 @@ vec3 applyHaze(vec3 col,vec3 wp){
 
 // Adds baked lighting and haze to a MeshStandardMaterial (or anything built on its shader).
 // The baked light acts as one virtual lamp per texel, so normal maps and roughness respond to it.
-export function lit(material,{haze=true,key='',lift=false}={}){
+export function lit(material,{haze=true,key='',lift=false,peek=!lift}={}){
   if(material.userData.lit)return material
   material.userData.lit=true
   const prev=material.onBeforeCompile
@@ -81,7 +94,21 @@ export function lit(material,{haze=true,key='',lift=false}={}){
       #endif
       vBakeWP=(modelMatrix*bakeW).xyz;`)
     shader.fragmentShader=shader.fragmentShader
-      .replace('void main() {',pars+'\nvoid main() {')
+      .replace('void main() {',pars+`
+void main() {
+  ${peek?`if(peekN>0){
+    vec3 rd=normalize(vBakeWP-cameraPosition);
+    float ign=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+    for(int i=0;i<16;i++){
+      if(i>=peekN)break;
+      vec3 d=peek[i].xyz-vBakeWP;
+      float t=dot(d,rd);
+      if(t<.4)continue;
+      float r=length(d-rd*t);
+      float open=(1.-smoothstep(peek[i].w*.55,peek[i].w,r))*smoothstep(.4,.95,t);
+      if(open>ign+.02)discard;
+    }
+  }`:''}`)
       .replace('#include <lights_fragment_begin>',`
       #include <lights_fragment_begin>
       {
@@ -132,10 +159,15 @@ export function lit(material,{haze=true,key='',lift=false}={}){
       ${lift?'reflectedLight.indirectDiffuse+=diffuseColor.rgb*lift;':''}
       reflectedLight.directDiffuse*=mix(1.,bakeOcclusion,.6);`)
       .replace('#include <fog_fragment>',`#include <fog_fragment>
-      ${haze?'gl_FragColor.rgb=applyHaze(gl_FragColor.rgb,vBakeWP);':''}`)
+      ${haze?'gl_FragColor.rgb=applyHaze(gl_FragColor.rgb,vBakeWP);':''}
+      {
+        vec3 gN=normalize(inverseTransformDirection(nonPerturbedNormal,viewMatrix));
+        float seen=texture2D(exploredMap,bakeUV(vBakeWP.xz+gN.xz*.4)).r;
+        gl_FragColor.rgb=mix(gl_FragColor.rgb*vec3(.3,.29,.27)+vec3(.0035,.0032,.0028),gl_FragColor.rgb,seen);
+      }`)
   }
   const prevKey=material.customProgramCacheKey?.bind(material)
-  material.customProgramCacheKey=()=>(prevKey?prevKey():'')+'|lit'+key+haze+lift
+  material.customProgramCacheKey=()=>(prevKey?prevKey():'')+'|lit'+key+haze+lift+peek
   return material
 }
 

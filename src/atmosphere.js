@@ -3,7 +3,7 @@ import {view,cameraDir} from './material.js'
 import {env} from './render/lighting.js'
 
 // Render settings the game can change at runtime (see docs/visuals.md).
-export const quality={scale:1,samples:4,bloom:.5,grain:.016,exposure:1.0}
+export const quality={scale:1,samples:4,bloom:.5,grain:.016,exposure:1.0,tint:new THREE.Color(.98,1,.86),saturation:.86}
 
 const passVS='varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}'
 const downFS=`
@@ -24,7 +24,7 @@ void main(){
 const finalFS=`
 uniform sampler2D image,bloom;
 uniform vec2 px;
-uniform float amount,time,bloomGain,grain,exposure;
+uniform float amount,time,bloomGain,grain,exposure,saturation;uniform vec3 tint;
 varying vec2 vUv;
 float hash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 vec3 aces(vec3 v){
@@ -42,8 +42,8 @@ void main(){
   col*=exposure;
   col=aces(col);
   float l=dot(col,vec3(.299,.587,.114));
-  col=mix(vec3(l),col,.86);                                  // muted, filmic
-  col*=vec3(.98,1.0,.86);                                   // yellow-olive cast
+  col=mix(vec3(l),col,saturation);                                  // muted, filmic
+  col*=tint;                                   // yellow-olive cast
   col+=vec3(.012,.010,.007)*(1.-l);                          // lifted, smoky blacks
   float vig=smoothstep(.95,.18,length(c*vec2(1.05,1.)));
   col*=mix(1.,.22+.78*vig,.4+.55*amount);
@@ -71,7 +71,7 @@ export function atmosphere(renderer,scene,camera,mounted){
   const down=pass(downFS,{src:{value:null},texel:{value:new THREE.Vector2()},threshold:{value:0}})
   const up=pass(upFS,{src:{value:null},base:{value:null},texel:{value:new THREE.Vector2()},radius:{value:1}})
   const final=pass(finalFS,{image:{value:target.texture},bloom:{value:null},px:{value:new THREE.Vector2()},
-    amount:{value:0},time:{value:0},bloomGain:{value:quality.bloom},grain:{value:quality.grain},exposure:{value:quality.exposure}})
+    amount:{value:0},time:{value:0},tint:{value:quality.tint},saturation:{value:quality.saturation},bloomGain:{value:quality.bloom},grain:{value:quality.grain},exposure:{value:quality.exposure}})
   const ortho=new THREE.OrthographicCamera(-1,1,1,-1,0,1)
   const size=new THREE.Vector2()
   let w0=0,h0=0
@@ -82,13 +82,15 @@ export function atmosphere(renderer,scene,camera,mounted){
     let mw=w>>1,mh=h>>1
     for(let i=0;i<levels;i++){mips[i].setSize(Math.max(1,mw),Math.max(1,mh));if(i<levels-1)ups[i].setSize(Math.max(1,mw),Math.max(1,mh));mw>>=1;mh>>=1}
   }
-  return (x,z,span,angle,yaw)=>{
-    const amount=1-THREE.MathUtils.smoothstep(span,15,50)
+  // o (game view): closeup 0..1 (lamp glows, mounted lamps), haze 0..1, grade 0..1 (vignette and fringe).
+  return (x,z,span,angle,yaw,o=null)=>{
+    const amount=o?o.closeup:1-THREE.MathUtils.smoothstep(span,15,50)
     // The game camera looks straight down (angle 0) at spans 9-120: keep haze and grade on
     // at play zoom, fade them out toward the whole-map view.
-    const mood=angle?0:.75*(1-THREE.MathUtils.smoothstep(span,60,130))
+    const mood=o?o.haze:angle?0:.75*(1-THREE.MathUtils.smoothstep(span,60,130))
+    env.hazeGain.value=o?o.haze:-1
     env.mood.value=mood
-    view.value.set(x,z,span,angle ? amount:0)
+    view.value.set(x,z,span,o||angle ? amount:0)
     cameraDir.value.set(Math.sin(yaw),Math.cos(yaw))
     env.toCam.value.set(Math.sin(angle)*Math.sin(yaw),Math.cos(angle),Math.sin(angle)*Math.cos(yaw))
     env.time.value=performance.now()/1000
@@ -116,9 +118,9 @@ export function atmosphere(renderer,scene,camera,mounted){
     const u=final.uniforms
     u.bloom.value=src
     u.px.value.set(1/size.x,1/size.y)
-    u.amount.value=angle?amount:mood*.8
+    u.amount.value=o?o.grade:angle?amount:mood*.8
     u.time.value=env.time.value
-    u.bloomGain.value=quality.bloom;u.grain.value=quality.grain;u.exposure.value=quality.exposure
+    u.saturation.value=quality.saturation;u.bloomGain.value=quality.bloom;u.grain.value=quality.grain;u.exposure.value=quality.exposure
     renderer.setRenderTarget(null)
     renderer.render(final.scene,ortho)
   }

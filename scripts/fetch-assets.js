@@ -29,13 +29,32 @@ export const details = [
   ['wood', 'polyhaven', 'wood_cabinet_worn_long'],
   ['metal', 'polyhaven', 'metal_plate_02'],
   ['fabric', 'polyhaven', 'fabric_pattern_07'],
+  ['planks', 'polyhaven', 'weathered_brown_planks'],
+  ['paintmetal', 'polyhaven', 'rusty_metal_sheet'],
+  ['veneer', 'polyhaven', 'plywood'],
 ]
 export const models = [
   'sofa_03', 'Sofa_01', 'ArmChair_01', 'CoffeeTable_01', 'Television_01', 'wooden_bookshelf_worn',
   'steel_frame_shelves_01', 'dining_table', 'dining_chair_02', 'SchoolDesk_01', 'SchoolChair_01',
   'metal_office_desk', 'painted_wooden_bench', 'cardboard_box_01', 'drawer_cabinet',
   'vintage_video_camera', 'stone_fire_pit', 'WoodenTable_01',
+  // World items added in round 2.
+  'plastic_container', 'vintage_day_bed', 'fancy_picture_frame_01', 'electric_stove', 'vintage_wooden_drawer_01',
+  'marble_bust_01',
+  // Parts of the craftable base structures (src/visuals/structures.js).
+  'cement_bag', 'old_tyre', 'Barrel_01', 'wooden_crate_02', 'wooden_lantern_01', 'metal_jerrycan_green',
+  'Megaphone_01',
 ]
+// Models authored in this repository with headless Blender (scripts/blender/props.py, `npm run assets`
+// does not rebuild them). They ship geometry, UVs, tints and baked vertex AO only; the renderer binds
+// the CC0 texture sets listed here from assets/textures/ by material name.
+export const authored = {
+  locker: 'Two-door steel locker', fridge: 'Refrigerator', kitchen: 'Kitchen run with sink and wall cabinets',
+  board: 'Wall chalkboard with map roll', bunk: 'Steel bunk bed', tripod: 'Camera tripod', plinth: 'Gallery plinth',
+  block: 'Soft play block', speaker: 'PA speaker', cylinder: 'Gas cylinder',
+  barricade: 'Barricade wall parts (pallets, sheet metal, timber)', shelter: 'Camp shelter parts (frame, tarp, cot)',
+  jammer: 'Noise jammer parts (pallet, batteries, speaker, mast, cables)',
+}
 
 async function json(url) { const r = await fetch(url, H); if (!r.ok) throw Error(url + ' ' + r.status); return r.json() }
 async function save(url, file) {
@@ -45,7 +64,18 @@ async function save(url, file) {
   await writeFile(file, Buffer.from(await r.arrayBuffer()))
 }
 
-const manifest = { textures: {}, models: {} }
+const manifestFile = join(root, 'manifest.json')
+// Entries written by other tools (for example character models) survive a re-run.
+const manifest = { ...(existsSync(manifestFile) ? JSON.parse(await readFile(manifestFile)) : {}), textures: {}, models: {}, made: {} }
+
+// Triangle count and material names of a binary glTF.
+async function glbInfo(file) {
+  const b = await readFile(file)
+  const g = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)).toString())
+  let triangles = 0
+  for (const m of g.meshes ?? []) for (const p of m.primitives) triangles += g.accessors[p.indices ?? p.attributes.POSITION].count / 3
+  return { triangles: Math.round(triangles), materials: (g.materials ?? []).map(m => m.name) }
+}
 
 async function polyhavenTexture(name, id, dir) {
   const [info, files] = await Promise.all([json('https://api.polyhaven.com/info/' + id), json('https://api.polyhaven.com/files/' + id)])
@@ -97,5 +127,13 @@ async function model(id) {
 
 for (const t of [...surfaces, ...details]) await texture(t)
 for (const m of models) await model(m)
-await writeFile(join(root, 'manifest.json'), JSON.stringify(manifest, null, 1))
+for (const [id, title] of Object.entries(authored)) {
+  const file = join(root, 'models', id, id + '.glb')
+  if (!existsSync(file)) { console.log('missing authored model', id, '(run the Blender script)'); continue }
+  const { triangles, materials } = await glbInfo(file)
+  const sets = [...new Set(materials.map(m => m.split(':')[0]))].filter(s => manifest.textures[s])
+  manifest.made[id] = { title, file: `models/${id}/${id}.glb`, madeWith: 'Blender 5.3, scripts/blender/props.py', license: 'CC0 1.0',
+    polycount: triangles, textures: sets }
+}
+await writeFile(manifestFile, JSON.stringify(manifest, null, 1))
 console.log('wrote assets/manifest.json; run node scripts/credits.js to refresh CREDITS.md')
