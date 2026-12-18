@@ -1004,6 +1004,8 @@ export function createUI(sim, handlers, { settings = { ...DEFAULT_SETTINGS }, so
     update, showMenu, hideMenu, notify, radio,
     isMenuOpen: () => Boolean(menuState),
     loaded() { loadedOnce = true; els.loading.classList.add('done') },
+    setLoading(on) { els.loading.classList.toggle('done',!on) },
+    showLoadError() { els.menuFoot.textContent=getLang()==='ru'?'Не удалось загрузить ресурсы. Обновите страницу.':'Could not load the game assets. Reload the page.' },
     get root() { return root }
   }
 }

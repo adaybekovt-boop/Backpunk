@@ -1,0 +1,120 @@
+{
+  "baseline": "0019112323c2910c6ec1625171cec970d688814e",
+  "A": "main snapshot",
+  "B": "optimized snapshot",
+  "order": [
+    "A1",
+    "B1",
+    "B2",
+    "A2",
+    "A3",
+    "B3"
+  ],
+  "browser": "Chromium Headless 141.0.7390.37; WebGL2 SwiftShader; 640x360 DPR1",
+  "network": "cold localhost HTTP, download 6 MiB/s; latency 15 ms; no HTTP compression",
+  "units": "ready, firstScene and play in milliseconds since navigation; bodyBytes excludes HTTP headers and counts completed responses only",
+  "runs": {
+    "A1": {
+      "seed": "threshold",
+      "full": false,
+      "ready": 16229.400000000023,
+      "firstScene": 36383.90000000002,
+      "play": 36394.90000000002,
+      "gpu": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+      "menuNetwork": {
+        "requests": 277,
+        "bodyBytes": 90280025
+      },
+      "completedNetwork": {
+        "requests": 280,
+        "bodyBytes": 91272111
+      },
+      "errors": []
+    },
+    "B1": {
+      "seed": "threshold",
+      "full": false,
+      "ready": 12783.400000000023,
+      "firstScene": 32714.600000000093,
+      "play": 33460.90000000002,
+      "gpu": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+      "menuNetwork": {
+        "requests": 139,
+        "bodyBytes": 73917276
+      },
+      "completedNetwork": {
+        "requests": 155,
+        "bodyBytes": 92787863
+      },
+      "errors": []
+    },
+    "B2": {
+      "seed": "threshold",
+      "full": false,
+      "ready": 12839.70000000007,
+      "firstScene": 30059.300000000047,
+      "play": 30679.800000000047,
+      "gpu": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+      "menuNetwork": {
+        "requests": 141,
+        "bodyBytes": 74375226
+      },
+      "completedNetwork": {
+        "requests": 155,
+        "bodyBytes": 92787863
+      },
+      "errors": []
+    },
+    "A2": {
+      "seed": "threshold",
+      "full": false,
+      "ready": 15108.800000000047,
+      "firstScene": 36912.80000000005,
+      "play": 36917.19999999995,
+      "gpu": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+      "menuNetwork": {
+        "requests": 263,
+        "bodyBytes": 84402339
+      },
+      "completedNetwork": {
+        "requests": 267,
+        "bodyBytes": 85946604
+      },
+      "errors": []
+    },
+    "A3": {
+      "seed": "threshold",
+      "full": false,
+      "ready": 15704.700000000186,
+      "firstScene": 33482.700000000186,
+      "play": 33486.700000000186,
+      "gpu": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+      "menuNetwork": {
+        "requests": 265,
+        "bodyBytes": 85166420
+      },
+      "completedNetwork": {
+        "requests": 271,
+        "bodyBytes": 88170805
+      },
+      "errors": []
+    },
+    "B3": {
+      "seed": "threshold",
+      "full": false,
+      "ready": 12892.399999999907,
+      "firstScene": 31631.09999999986,
+      "play": 32334.800000000047,
+      "gpu": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+      "menuNetwork": {
+        "requests": 137,
+        "bodyBytes": 73064361
+      },
+      "completedNetwork": {
+        "requests": 155,
+        "bodyBytes": 92787863
+      },
+      "errors": []
+    }
+  }
+}

@@ -5,13 +5,17 @@ export const LAYERS=['carpet','wallpaper','oldpaper','checker','pooltile','redpl
 export const layer=Object.fromEntries(LAYERS.map((n,i)=>[n,i]))
 const SIZE=1024
 
+let scratch
 async function pixels(url,size=SIZE){
   try{
     const blob=await (await fetch(url)).blob()
     const bmp=await createImageBitmap(blob,{resizeWidth:size,resizeHeight:size,colorSpaceConversion:'none'})
-    const c=new OffscreenCanvas(size,size),g=c.getContext('2d',{willReadFrequently:true})
-    g.drawImage(bmp,0,0)
-    return g.getImageData(0,0,size,size).data
+    // Drawing and reading are synchronous: all in-flight requests may safely reuse a canvas.
+    try{
+      scratch??=new OffscreenCanvas(size,size).getContext('2d',{willReadFrequently:true})
+      scratch.drawImage(bmp,0,0)
+      return scratch.getImageData(0,0,size,size).data
+    }finally{bmp.close()}
   }catch{return null}
 }
 
@@ -34,7 +38,10 @@ export async function surfaceTextures(){
   const albedo=new Uint8Array(plane*n), normal=new Uint8Array(plane*n)
   // Only request the maps a texture ships with (assets/manifest.json), so no 404s reach the console.
   const manifest=await (await fetch(new URL('../../assets/manifest.json',import.meta.url))).json()
-  await Promise.all(LAYERS.map(async(name,i)=>{
+  // Limit decoded layers in flight; 11 layers × 4 maps × 4 MiB otherwise peak together.
+  let next=0
+  async function fillLayer(i){
+    const name=LAYERS[i]
     const base=new URL('../../assets/textures/'+name+'/',import.meta.url).href
     const has=manifest.textures[name]?.maps??['albedo','normal','rough','ao']
     const [a,o,nm,r]=await Promise.all(['albedo','ao','normal','rough'].map(m=>has.includes(m)?pixels(base+m+'.jpg'):null))
@@ -42,7 +49,10 @@ export async function surfaceTextures(){
       albedo[q]=a?a[p]:200;albedo[q+1]=a?a[p+1]:200;albedo[q+2]=a?a[p+2]:200;albedo[q+3]=o?o[p]:255
       normal[q]=nm?nm[p]:128;normal[q+1]=nm?nm[p+1]:128;normal[q+2]=nm?nm[p+2]:255;normal[q+3]=r?r[p]:200
     }
-  }))
+  }
+  async function worker(){while(next<n)await fillLayer(next++)}
+  await Promise.all(Array.from({length:Math.min(3,n)},worker))
+  scratch=null
   return {albedo:arrayTexture(albedo,n,true),normal:arrayTexture(normal,n,false)}
 }
 

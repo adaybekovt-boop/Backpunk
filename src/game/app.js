@@ -4,7 +4,7 @@ import { createSimulation, formatClock } from './sim.js'
 import { createGameCamera } from './camera.js'
 import { createGameRenderer } from './render.js'
 import { createPlaceholderAssets } from './assets.js'
-import { loadVisuals } from '../visuals/index.js'
+import { loadVisuals, loadMenuVisuals, loadPlayVisuals } from '../visuals/index.js'
 import { createGameAssets } from '../visuals/game.js'
 import { createUI, DEFAULT_SETTINGS, ORDER_KEYS } from './ui.js'
 import { createSound } from './sound.js'
@@ -31,6 +31,28 @@ sessionStorage.removeItem(AUTOSTART_KEY)
 const skipMenu = query.get('menu') === '0'
 const wantContinue = autostart === 'continue' && save
 const seed = query.get('seed') || (autostart === 'new' ? null : save?.seed) || crypto.randomUUID().slice(0, 8)
+// Start requests before synchronous generation/navigation so network and CPU overlap.
+const stagedMenu = !skipMenu && !autostart
+const visualsLoading = stagedMenu ? loadMenuVisuals() : loadVisuals()
+let playAssetsReady = !stagedMenu, pendingStart = null, warmingPlay = null
+function warmPlayAssets(){
+  return warmingPlay ??= loadPlayVisuals().then(()=>{playAssetsReady=true})
+}
+// The original moving menu needs no building or monster. A first click queues exactly once;
+// a restored camp never starts ticking until every one of its original assets is available.
+function withPlayAssets(action){
+  if(playAssetsReady)return action()
+  if(pendingStart)return pendingStart
+  ui.setLoading(true)
+  return pendingStart=warmPlayAssets().then(()=>{
+    ui.setLoading(false)
+    return action()
+  }).catch(error=>{
+    ui.setLoading(false)
+    ui.showLoadError()
+    console.error('Could not start the game:',error)
+  }).finally(()=>{pendingStart=null})
+}
 const world = generate(seed)
 
 const canvas = document.createElement('canvas')
@@ -138,7 +160,7 @@ const ui = createUI(sim, {
   }
 }, { settings, sound, world, project: (x, z, h) => cam.worldToScreen(x, z, h) })
 
-await loadVisuals()
+await visualsLoading
 const gfx = createGameRenderer(world, sim, cam, {
   canvas, assets: createGameAssets(createPlaceholderAssets()),
   settings: { pixelRatio: PIXEL_RATIO[settings.resolution] ?? 2, bloom: settings.bloom, grain: settings.grain }
@@ -167,13 +189,15 @@ function startPlaying() {
   ui.hideMenu()
   backToSquad()
 }
-function newGame() {
+function newGame(){return withPlayAssets(startNewGame)}
+function startNewGame() {
   // A fresh world needs a fresh page: the scene, light bake and navigation are built once per seed.
   if (!pristine || (save && save.seed === world.seed)) { clearSave(); return reloadInto('new') }
   pristine = false
   startPlaying()
 }
-function continueGame() {
+function continueGame(){return withPlayAssets(startContinueGame)}
+function startContinueGame() {
   if (!save) return
   if (save.seed !== world.seed || !pristine) return reloadInto('continue')
   if (!sim.restore(save.state)) { clearSave(); return reloadInto('new') }
@@ -447,6 +471,9 @@ else if (wantContinue) continueGame()
 else if (autostart === 'new') newGame()
 else ui.showMenu({ mode: 'boot', save: saveInfo(), summary: '' })
 requestAnimationFrame(frame)
+// The remaining original bytes can transfer while the player is reading the menu. A rapid click
+// uses the same in-flight work; direct launch and reload-into-save still take the single-stage path.
+if(stagedMenu)requestAnimationFrame(()=>setTimeout(()=>{warmPlayAssets().catch(()=>{})},0))
 
 window.complex = { world, focus: (x, z, span = 22) => cam.focus(x, z, span, false), home: () => cam.overview(), fixtures: gfx.fixtures }
 window.backpunk = { sim, cam, gfx, sound, ui, uiState, settings, selectUnit, updateHover, command, saveGame, openMenu, closeMenu, newGame, continueGame,

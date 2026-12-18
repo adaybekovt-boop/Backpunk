@@ -47,14 +47,15 @@ export function createGameRenderer(world, sim, camCtrl, { canvas, assets = creat
   world.rooms.forEach((r, i) => paintRoom(r, roomSeen[i]))
   fogTex.needsUpdate = true
 
-  const itemLayer = new THREE.Group()
+  const batchedItems = assets.createWorldItems?.(sim.state.items)
+  const itemLayer = batchedItems?.root ?? new THREE.Group()
   const markerLayer = new THREE.Group()
   const actorLayer = new THREE.Group()
   const pathLayer = new THREE.Group()
   const cursorLayer = new THREE.Group()
   scene.add(itemLayer, markerLayer, pathLayer, actorLayer, cursorLayer)
 
-  const itemVisuals = sim.state.items.map(item => {
+  const itemVisuals = batchedItems ? null : sim.state.items.map(item => {
     const v = assets.createItem(item)
     v.root.visible = item.status === 'world' || item.status === 'reserved'
     itemLayer.add(v.root)
@@ -149,6 +150,17 @@ export function createGameRenderer(world, sim, camCtrl, { canvas, assets = creat
   let peekCount = 0
   const addPeek = (x, y, z, r) => { if (peekCount < MAX_PEEK) peek[peekCount++].set(x, y, z, r) }
 
+  // Each authored character disables Three's per-skinned-mesh culling. Cull only its whole
+  // group, with a deliberately generous envelope covering all supplied clips, kit and shadows.
+  // Keep animation clocks and peek holes running beyond the screen, so re-entry never pops.
+  const frustum=new THREE.Frustum(), projection=new THREE.Matrix4()
+  const actorBounds=new THREE.Sphere(new THREE.Vector3(),assets.actorCullRadius??0)
+  const inView=(x,z)=>{
+    if(!actorBounds.radius)return true // custom/placeholder adapters do not advertise a known bound
+    actorBounds.center.set(x,0,z)
+    return frustum.intersectsSphere(actorBounds)
+  }
+
   const stats = { fps: 0, frameMs: 0, calls: 0, triangles: 0 }
   let fpsFrames = 0, fpsTime = 0
   let animTime = 0
@@ -162,6 +174,7 @@ export function createGameRenderer(world, sim, camCtrl, { canvas, assets = creat
     const tilted = view.angle > 0.2
     peekCount = 0
 
+    if(actorBounds.radius)frustum.setFromProjectionMatrix(projection.multiplyMatrices(camCtrl.camera.projectionMatrix,camCtrl.camera.matrixWorldInverse))
     const choosing = s.phase === 'choose-base'
     baseSiteMarkers.forEach((m, i) => {
       m.root.visible = choosing
@@ -198,15 +211,17 @@ export function createGameRenderer(world, sim, camCtrl, { canvas, assets = creat
       addPeek(g.x, 0.9, g.z, VIEW.PEEK_RADIUS)
     }
 
-    for (let i = 0; i < s.items.length; i++) {
+    if (batchedItems) batchedItems.sync(s.items)
+    else for (let i = 0; i < s.items.length; i++) {
       const it = s.items[i]
       itemVisuals[i].root.visible = it.status === 'world' || it.status === 'reserved'
     }
 
     s.survivors.forEach((sv, idx) => {
       const vis = survivorVisuals[idx]
-      vis.root.visible = sv.status !== 'rescued'
-      if (vis.root.visible) {
+      const present=sv.status !== 'rescued'
+      vis.root.visible = present && inView(sv.x,sv.z)
+      if (present) {
         vis.setAnimation(ANIMATIONS.IDLE, animTime + idx * 1.7)
         if (s.exploredRooms.has(sv.room)) addPeek(sv.x, 0.6, sv.z, VIEW.PEEK_RADIUS * 0.85)
       }
@@ -216,6 +231,7 @@ export function createGameRenderer(world, sim, camCtrl, { canvas, assets = creat
     for (const unit of s.squad) {
       const v = ensureUnitVisual(unit)
       const selected = uiState.selectedUnitId === unit.id
+      v.root.visible=inView(unit.x,unit.z)
       v.root.position.set(unit.x, 0, unit.z)
       v.root.rotation.y = unit.facing
       v.setAnimation(unit.animation, actorTime, unit)
@@ -269,6 +285,7 @@ export function createGameRenderer(world, sim, camCtrl, { canvas, assets = creat
         actorLayer.add(v.root)
         creatureVisuals.set(c.id, v)
       }
+      v.root.visible=inView(c.x,c.z)
       v.root.position.set(c.x, 0, c.z)
       v.root.rotation.y = c.facing
       v.setAnimation(c.animation, actorTime)
@@ -325,9 +342,8 @@ export function createGameRenderer(world, sim, camCtrl, { canvas, assets = creat
   // Graphics settings: {pixelRatio: 1..2, bloom: bool, grain: bool, samples: 0|2|4}
   function applySettings(next) {
     if (next.pixelRatio !== undefined) {
-      pixelRatio = Math.min(next.pixelRatio, devicePixelRatio)
-      renderer.setPixelRatio(pixelRatio)
-      renderer.setSize(innerWidth, innerHeight)
+      const value=Math.min(next.pixelRatio, devicePixelRatio)
+      if(value!==pixelRatio){pixelRatio=value;renderer.setPixelRatio(value)}
     }
     // Four samples per pixel smooth edges at pixel ratio 1; on a Retina-density target two are
     // indistinguishable and halve the memory traffic of the scene pass.

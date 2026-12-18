@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import {packedModels} from './model-format.js'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {env,lit,MAX_FIRES,fireShadows} from '../render/lighting.js'
 import {detailTexture} from '../render/textures.js'
@@ -96,7 +97,7 @@ function logs(){
 
 export async function loadCampfire(){
   if(ring)return
-  const g=await new GLTFLoader().loadAsync(new URL('../../assets/models/stone_fire_pit/stone_fire_pit.gltf',import.meta.url).href)
+  const g=await new GLTFLoader().loadAsync(new URL('../../assets/models/stone_fire_pit/stone_fire_pit.'+(packedModels?'glb':'gltf'),import.meta.url).href)
   ring=g.scene
   const box=new THREE.Box3().setFromObject(ring)
   const size=box.getSize(new THREE.Vector3())

@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import {packedModels} from './model-format.js'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
@@ -79,7 +80,7 @@ const ready=new Map()     // id -> loaded source
 async function load(id){
   if(sources.has(id))return sources.get(id)
   const made=AUTHORED.has(id)
-  const p=loader.loadAsync(new URL('../../assets/models/'+id+'/'+id+(made?'.glb':'.gltf'),import.meta.url).href).then(g=>{
+  const p=loader.loadAsync(new URL('../../assets/models/'+id+'/'+id+(made||packedModels?'.glb':'.gltf'),import.meta.url).href).then(g=>{
     const root=g.scene
     root.rotation.y=YAW[id]??0
     root.updateMatrixWorld(true)

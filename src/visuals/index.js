@@ -22,12 +22,17 @@ import {surfaceMaps} from '../material.js'
 export {ANIMATIONS,VARIANTS,RUN_SPEED,CARRY_SPEED,MODEL_KINDS,Person,Campfire,Flag,createPerson,createCampfire,createFlag,createItem,createStructure,STRUCTURES,createCreature,createSurvivor}
 
 // Await once before buildScene() or any create*(): surface textures, CC0 models, fire ring.
-let loading
-export function loadVisuals(){
-  loading??=Promise.all([surfaceTextures().then(m=>{surfaceMaps.albedo.value=m.albedo;surfaceMaps.normal.value=m.normal}),
-    loadItemModels(),loadCampfire(),loadStructures(),loadPeople(),loadCreature()])
-  return loading
+let bootLoading,playLoading
+// Only meshes that can actually appear behind the original moving main menu.
+export function loadMenuVisuals(){
+  return bootLoading??=Promise.all([surfaceTextures().then(m=>{surfaceMaps.albedo.value=m.albedo;surfaceMaps.normal.value=m.normal}),
+    loadItemModels(),loadCampfire(),loadPeople()])
 }
+// Invisible until gameplay. Keep the original complete assets available before play or restore.
+export function loadPlayVisuals(){
+  return playLoading??=Promise.all([loadStructures(),loadCreature()])
+}
+export function loadVisuals(){return Promise.all([loadMenuVisuals(),loadPlayVisuals()])}
 
 // Binds factories to a scene and the per-frame hook set from viewer.js (window.complex).
 export function createVisuals({scene,onFrame}){

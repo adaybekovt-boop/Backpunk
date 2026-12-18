@@ -4,6 +4,7 @@
 // No bundler: the browser loads the same ES modules as in development.
 import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
+import {packGltf} from './pack-gltf.js'
 import { fileURLToPath } from 'node:url'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
@@ -20,7 +21,7 @@ const walk = dir => readdirSync(dir).flatMap(n => { const p = join(dir, n); retu
 const copy = (from, to = from) => { mkdirSync(dirname(join(out, to)), { recursive: true }); cpSync(join(root, from), join(out, to)) }
 
 // The page, pointed at the vendored three.js.
-const page = readFileSync(join(root, 'index.html'), 'utf8').replaceAll('./node_modules/three/', './vendor/three/')
+const page = readFileSync(join(root, 'index.html'), 'utf8').replaceAll('./node_modules/three/', './vendor/three/').replaceAll('build/three.module.js','build/three.module.min.js').replaceAll('build/three.core.js','build/three.core.min.js')
 if (/(src|href)="\/|"\/node_modules/.test(page)) throw new Error('index.html still has a root-absolute URL')
 writeFileSync(join(out, 'index.html'), page)
 
@@ -32,12 +33,22 @@ for (const f of sources) {
   copy(relative(root, f))
 }
 
-// Assets the game loads.
-for (const f of walk(join(root, 'assets'))) if (ASSET_TYPES.test(f) && !f.endsWith('earshot-spec.json')) copy(relative(root, f))
+// Keep development sources unchanged. In the distribution each model is a single request:
+// original geometry, images and materials, minus the JSON -> binary + texture waterfall.
+const consumed=new Set()
+for (const file of walk(join(root,'assets','models')).filter(f=>f.endsWith('.gltf'))){
+  const {bytes,consumed:parts}=packGltf(file)
+  const dest=join(out,relative(root,file).replace(/\.gltf$/,'.glb'))
+  mkdirSync(dirname(dest),{recursive:true})
+  writeFileSync(dest,bytes)
+  for(const part of parts)consumed.add(part)
+}
+writeFileSync(join(out,'src/visuals/model-format.js'),'export const packedModels=true\n')
+for (const f of walk(join(root, 'assets'))) if (!consumed.has(f)&&ASSET_TYPES.test(f) && !f.endsWith('earshot-spec.json')) copy(relative(root, f))
 
 // three.js: the core, and every example module reachable from the game's imports.
-copy('node_modules/three/build/three.module.js', 'vendor/three/build/three.module.js')
-copy('node_modules/three/build/three.core.js', 'vendor/three/build/three.core.js')
+copy('node_modules/three/build/three.module.min.js', 'vendor/three/build/three.module.min.js')
+copy('node_modules/three/build/three.core.min.js', 'vendor/three/build/three.core.min.js')
 const seen = new Set()
 const importsOf = text => [...text.matchAll(/(?:import|export)\s[^'"]*?from\s*['"]([^'"]+)['"]|import\(\s*['"]([^'"]+)['"]\s*\)/g)].map(m => m[1] ?? m[2])
 function addExample(file) {

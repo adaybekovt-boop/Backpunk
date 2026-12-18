@@ -13,7 +13,8 @@ import * as THREE from 'three'
 import {Person,VARIANTS,RUN_SPEED,CARRY_SPEED} from './people.js'
 import {Campfire} from './campfire.js'
 import {Flag} from './flag.js'
-import {createItem} from './items.js'
+import {createItem,itemPieces} from './items.js'
+import {buildWorldItemLayer} from './world-item-layer.js'
 import {createStructure} from './structures.js'
 import {createCreature,createSurvivor} from './creature.js'
 
@@ -115,6 +116,8 @@ export function createGameAssets(fallback={}){
     createFlag,
     createCampfire,
     createItem:createGameItem,
+    actorCullRadius:12, // metres; farther than any authored pose or carried prop extends
+    createWorldItems:items=>buildWorldItemLayer(items,itemPieces),
     createStructure,
     createCreature,
     createSurvivor,
