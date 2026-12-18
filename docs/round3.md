@@ -89,5 +89,5 @@ Build command `npm run build`, output folder `dist`. The README has the details.
 
 ## Screenshots
 
-- Build menu: `docs/round3/build-menu.png`, `docs/round3/build-menu-ru.png`
-- Radio notification: `docs/round3/radio-notification.png`, `docs/round3/radio-notification-ru.png`
+- Build menu: `docs/round3/build-menu.jpg`, `docs/round3/build-menu-ru.jpg`
+- Radio notification: `docs/round3/radio-notification.jpg`, `docs/round3/radio-notification-ru.jpg`
