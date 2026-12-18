@@ -91,3 +91,7 @@ Build command `npm run build`, output folder `dist`. The README has the details.
 
 - Build menu: `docs/round3/build-menu.jpg`, `docs/round3/build-menu-ru.jpg`
 - Radio notification: `docs/round3/radio-notification.jpg`, `docs/round3/radio-notification-ru.jpg`
+
+## Perf measured in the cloud container (software GPU, not your Mac)
+
+`docs/round3/perf-container/`. SwiftShader renders at about 1–2 FPS, so the absolute numbers mean nothing. What does carry over: the game now asks for at most 60 draws a second while playing and 29 when paused (it was 58 when paused), and the side-by-side views look the same.
