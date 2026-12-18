@@ -1042,7 +1042,7 @@ export function createSimulation(world, { onEvent = () => {} } = {}) {
         state.meal.last = at
         state.meal.served = []
         const need = state.squad.filter(u => u.hunger > FOOD.MEAL_FROM).length
-        addLog(state.stockpile.rations >= need ? 'log.meal' : state.stockpile.rations > 0 ? 'log.mealShort' : 'log.mealNone', { n: Math.min(need, state.stockpile.rations), need }, state.stockpile.rations >= need ? 'info' : 'warn')
+        if (need) addLog(state.stockpile.rations >= need ? 'log.meal' : state.stockpile.rations > 0 ? 'log.mealShort' : 'log.mealNone', { n: Math.min(need, state.stockpile.rations), need }, state.stockpile.rations >= need ? 'info' : 'warn')
         emit('meal', {})
         // People busy in camp stop for food; those away eat when back.
         for (const u of state.squad) {

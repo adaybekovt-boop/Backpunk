@@ -238,11 +238,11 @@ const STYLES = `
   .pips i.on { background: var(--amber); }
   .skill .add { width: 20px; height: 20px; padding: 0; display: grid; place-items: center; border-radius: 3px; cursor: pointer; color: #1a1508; background: var(--amber); border: 0; }
   .skill .add:hover { background: #ffe08a; }
-  .orders { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
-  .ord { pointer-events: auto; position: relative; height: 46px; padding: 4px 2px 3px; display: flex; flex-direction: column; align-items: center; justify-content: space-between; cursor: pointer;
+  .orders { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
+  .ord { pointer-events: auto; position: relative; min-height: 46px; padding: 4px 2px 3px; gap: 3px; display: flex; flex-direction: column; align-items: center; justify-content: space-between; cursor: pointer;
     color: var(--text); border-radius: 4px; background: rgba(255,240,200,.05); border: 1px solid var(--line); transition: background .12s, border-color .12s; }
   .ord .ic { color: var(--amber); }
-  .ord span { font: 600 10px/1 var(--cond); letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; }
+  .ord span { font: 600 9.5px/1.05 var(--cond); letter-spacing: .03em; text-transform: uppercase; text-align: center; max-width: 100%; }
   .ord kbd { position: absolute; top: 2px; right: 3px; font: 600 9px var(--cond); color: var(--faint); }
   .ord:hover { background: rgba(233,192,90,.18); border-color: var(--line2); }
   .ord.on { background: rgba(138,212,255,.16); border-color: var(--blue); }
@@ -321,6 +321,7 @@ const STYLES = `
   #bpop .row2 { display: flex; gap: 6px; justify-content: flex-end; }
   #bpop .close { position: absolute; top: 8px; right: 8px; width: 26px; height: 26px; }
   @media (max-width: 1360px) { .pw { width: 54px; } .now { max-width: 130px; } }
+  @media (max-width: 1440px) { [data-res] .cap, [data-el="people"] .cap { display: none; } #topbar { gap: 8px; } .res { padding: 0 6px; } #clock { min-width: 108px; } }
 `
 
 const ORDERS = [
@@ -332,10 +333,10 @@ const ORDERS = [
   { id: 'auto', icon: 'camp', key: 'G' }
 ]
 export const ORDER_KEYS = Object.fromEntries(ORDERS.map(o => ['Key' + o.key, o.id]))
-const WORK_ICON = { food: 'food', build: 'build', salvage: 'dismantle', haul: 'carry', explore: 'search' }
+const WORK_ICON = { food: 'food', build: 'build', salvage: 'dismantle', haul: 'carry', explore: 'map' }
 const SKILL_ICON = { work: 'traitWork', carry: 'carry', dark: 'eye', nerve: 'traitMorale' }
 const CAT_ICON = { defense: 'wall', rest: 'house', work: 'bench', food: 'growbed', light: 'radio' }
-const ACT_ICON = { idle: 'idle', hide: 'warn', setup: 'campfire', haul: 'carry', food: 'food', salvage: 'dismantle', build: 'build', explore: 'search',
+const ACT_ICON = { idle: 'idle', hide: 'warn', setup: 'campfire', haul: 'carry', food: 'food', salvage: 'dismantle', build: 'build', explore: 'map',
   search: 'search', rescue: 'rescue', rest: 'rest', eat: 'rations', defend: 'defend', move: 'move' }
 export const buildingIcon = kind => kind
 

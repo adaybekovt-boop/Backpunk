@@ -243,8 +243,8 @@ export const MORALE_STUB = Object.freeze({
   CRAFT_BONUS: 4
 })
 
-// Creature: rare attacks with long quiet stretches. The first comes on day 3 at the earliest, then one
-// every 2.5 to 4 days. Signs (sounds, a radio warning) come about an in-game hour and a half before.
+// Creature: rare attacks with long quiet stretches. The first comes 2.5-3.5 days after founding, then one
+// every 3.5 to 5 days. Signs (sounds, a radio warning) come about an in-game hour and a half before.
 export const CREATURE = Object.freeze({
   FIRST_ATTACK_DAYS: [2.5, 3.5],   // days after the camp is founded
   INTERVAL_DAYS: [3.5, 5.0],
