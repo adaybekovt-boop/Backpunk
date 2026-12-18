@@ -17,8 +17,10 @@ export function createGameRenderer(world, sim, camCtrl, { canvas, assets = creat
   if (!canvas) document.body.append(renderer.domElement)
 
   env.wallCut.value = VIEW.WALL_CUT_HEIGHT
-  quality.tint.setRGB(0.86, 1.0, 0.75)
-  quality.saturation = 0.86
+  // Haze and vignette strength at play zoom; both fade out toward the whole-map view.
+  const look = { haze: 0.95, grade: 0.55 }
+  quality.tint.setRGB(0.8, 1.0, 0.6)
+  quality.saturation = 0.95
   quality.exposure = 1.3
   const { scene, fixtures, mounted } = buildScene(world, {
     renderer, includeItems: false, includeMarkers: false, lampHeight: VIEW.WALL_CUT_HEIGHT - 0.3,
@@ -284,7 +286,7 @@ export function createGameRenderer(world, sim, camCtrl, { canvas, assets = creat
     // Mood: close views are hazy and graded; the far map view is clear.
     const close = 1 - THREE.MathUtils.smoothstep(view.span, VIEW.PLAY_MAX_SPAN * 0.75, VIEW.PLAY_MAX_SPAN * 1.5)
     renderer.info.reset()
-    renderPass(view.x, view.z, view.span, view.angle, view.yaw, { closeup: close, haze: 0.5 * close, grade: 0.42 * close + 0.08 })
+    renderPass(view.x, view.z, view.span, view.angle, view.yaw, { closeup: close, haze: look.haze * close, grade: look.grade * close + 0.08 })
     stats.calls = renderer.info.render.calls
     stats.triangles = renderer.info.render.triangles
     fpsFrames++; fpsTime += realDt
@@ -309,5 +311,5 @@ export function createGameRenderer(world, sim, camCtrl, { canvas, assets = creat
   }
   applySettings(settings)
 
-  return { renderer, scene, fixtures, syncAndRender, applySettings, stats, unitVisuals, env, quality }
+  return { renderer, scene, fixtures, syncAndRender, applySettings, stats, unitVisuals, env, quality, look }
 }

@@ -54,7 +54,9 @@ s += `
 
 | Asset | File | Notes |
 |---|---|---|
-| Hazmat people, 6 variants, 5 animations | src/visuals/people.js | Procedural geometry and keyframes |
+| Hazmat people: assets/models/hazmat/hazmat.glb | scripts/blender/hazmat.py, scripts/blender/hazmat_clips.py, scripts/blender/common.py | Built by Blender 5.3 headless from primitives (voxel union, procedural folds, seams, tape and grime), textures baked by the script with Cycles. 14,768 triangles with all kit shown; 17 bones; clips idle, run, carry, work, plant-flag, sit, rest, defend, keyed by the script. Six variants (tint, size, kit) are set in src/visuals/people.js |
+| Creature: assets/models/creature/creature.glb | scripts/blender/creature.py, scripts/blender/common.py | Same pipeline. 6,400 triangles, 17 bones, clips idle, run (stalk), work (attack) |
+| Survivors waiting for rescue, chem-light | src/visuals/creature.js | The hazmat model in its sit clip; the chem-light and its glow are primitives and a shader |
 | Base flag and its emblem | src/visuals/flag.js | Emblem drawn on a canvas at runtime |
 | Flames, embers, smoke, coals, logs | src/visuals/campfire.js | Shaders and primitives; the stone ring is Poly Haven stone_fire_pit |
 | Base structures: barricade wall, camp shelter, noise jammer | src/visuals/structures.js | Composed at load from the Blender parts above and the Poly Haven props marked in the models table; build stages, status light and lantern glow are code |

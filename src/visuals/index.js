@@ -10,7 +10,8 @@
 //   visuals.remove(p)
 //
 // See docs/visuals.md for names, sizes and speeds.
-import {createPerson,ANIMATIONS,VARIANTS,RUN_SPEED,CARRY_SPEED,Person} from './people.js'
+import {createPerson,loadPeople,ANIMATIONS,VARIANTS,RUN_SPEED,CARRY_SPEED,Person} from './people.js'
+import {createCreature,createSurvivor,loadCreature} from './creature.js'
 import {createCampfire,loadCampfire,Campfire} from './campfire.js'
 import {createFlag,Flag} from './flag.js'
 import {createItem,loadItemModels,MODEL_KINDS} from './items.js'
@@ -18,13 +19,13 @@ import {createStructure,loadStructures,STRUCTURES} from './structures.js'
 import {surfaceTextures} from '../render/textures.js'
 import {surfaceMaps} from '../material.js'
 
-export {ANIMATIONS,VARIANTS,RUN_SPEED,CARRY_SPEED,MODEL_KINDS,Person,Campfire,Flag,createPerson,createCampfire,createFlag,createItem,createStructure,STRUCTURES}
+export {ANIMATIONS,VARIANTS,RUN_SPEED,CARRY_SPEED,MODEL_KINDS,Person,Campfire,Flag,createPerson,createCampfire,createFlag,createItem,createStructure,STRUCTURES,createCreature,createSurvivor}
 
 // Await once before buildScene() or any create*(): surface textures, CC0 models, fire ring.
 let loading
 export function loadVisuals(){
   loading??=Promise.all([surfaceTextures().then(m=>{surfaceMaps.albedo.value=m.albedo;surfaceMaps.normal.value=m.normal}),
-    loadItemModels(),loadCampfire(),loadStructures()])
+    loadItemModels(),loadCampfire(),loadStructures(),loadPeople(),loadCreature()])
   return loading
 }
 

@@ -15,6 +15,7 @@ import {Campfire} from './campfire.js'
 import {Flag} from './flag.js'
 import {createItem} from './items.js'
 import {createStructure} from './structures.js'
+import {createCreature,createSurvivor} from './creature.js'
 
 // Clip speeds that match the logic's movement (src/game/config.js) so feet do not slide.
 const GAME={runSpeed:3.1,carrySpeed:3.1*.84,plantTime:1.8,plantClip:2.6}
@@ -115,5 +116,7 @@ export function createGameAssets(fallback={}){
     createCampfire,
     createItem:createGameItem,
     createStructure,
+    createCreature,
+    createSurvivor,
   }
 }

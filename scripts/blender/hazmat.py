@@ -72,8 +72,6 @@ def leg_angle(P, side):
     return np.arctan2(P[:, 2], (P[:, 0] * side - LEGX))
 def wrap(a):
     return (a + np.pi) % (2 * np.pi) - np.pi
-def folds(phase):
-    return np.abs(np.sin(phase / 2)) ** .8 - .62
 def attrs(ob, col, rough, metal=0):
     n = len(ob.data.vertices)
     col = np.broadcast_to(np.asarray(col, float), (n, 3))
@@ -104,7 +102,7 @@ def suit_detail(ob):
     flap = smoothstep(.023, .018, np.abs(x)) * (z > 0) * smoothstep(.88, .93, y) * (1 - smoothstep(1.46, 1.5, y))
     a1 = .010 * gauss((y - 1.14) / .045) + .007 * gauss((y - .99) / .045)
     t = a1 * folds(th * 13 + 7 * (n1 - .5))
-    a2 = .0045 * smoothstep(1.17, 1.24, y) * (1 - smoothstep(1.4, 1.47, y))
+    a2 = .003 * smoothstep(1.17, 1.24, y) * (1 - smoothstep(1.4, 1.47, y))
     t += a2 * folds(TAU * y / .085 + 2.2 * np.sin(th * 2 + .6) + 7 * (n2 - .5))
     t += .007 * gauss((y - .87) / .05) * folds(TAU * y / .05 + 3 * np.cos(th) + 5 * (n1 - .5))
     hood = smoothstep(1.5, 1.56, y)
@@ -116,9 +114,9 @@ def suit_detail(ob):
     for side, wa, wl in ((1, wAL, wLL), (-1, wAR, wLR)):
         s, ang = arm_coords(P, side)
         tape = 1 - smoothstep(.465, .49, s)
-        a = .003 + .012 * gauss((s - .29) / .065) + .008 * gauss((s - .42) / .04) + .005 * gauss((s - .07) / .05)
-        brk = .45 + .55 * smoothstep(.3, .7, fbm(np.stack([np.cos(ang) * 2, np.sin(ang) * 2, s * 9 + side], 1), 2, 11))
-        d += wa * tape * a * brk * folds(TAU * s / .047 + 1.3 * np.sin(ang + 1) + 6 * (n1 - .5))
+        a = .002 + .009 * gauss((s - .29) / .06) + .007 * gauss((s - .425) / .035) + .004 * gauss((s - .07) / .05)
+        brk = .12 + .88 * smoothstep(.32, .68, fbm(np.stack([np.cos(ang) * 1.6, np.sin(ang) * 1.6, s * 7 + side], 1), 2, 11))
+        d += wa * tape * a * brk * folds(TAU * s / .06 + 2.2 * np.sin(ang + 1 + side) + 9 * (n1 - .5))
         el = smoothstep(1.05, .9, np.abs(wrap(ang + np.pi / 2))) * smoothstep(.2, .225, s) * (1 - smoothstep(.37, .395, s)) * (wa > .5)
         patch = np.maximum(patch, el)
         seam += wa * tape * (gauss(.07 * ang / .0035) + gauss((s - .035) / .005))
@@ -126,10 +124,10 @@ def suit_detail(ob):
         la = leg_angle(P, side)
         hem = smoothstep(.3, .34, y)
         back = .5 + .5 * np.clip(-np.sin(la), 0, 1)
-        a = .004 + .013 * gauss((y - .5) / .08) * back + .012 * gauss((y - .37) / .04) + .007 * gauss((y - .86) / .06)
-        brk = .45 + .55 * smoothstep(.3, .7, fbm(np.stack([np.cos(la) * 2, np.sin(la) * 2, y * 8 + side], 1), 2, 21))
+        a = .0025 + .011 * gauss((y - .5) / .08) * back + .011 * gauss((y - .375) / .035) + .007 * gauss((y - .86) / .06)
+        brk = .12 + .88 * smoothstep(.32, .68, fbm(np.stack([np.cos(la) * 1.6, np.sin(la) * 1.6, y * 6 + side], 1), 2, 21))
         kn = smoothstep(1.0, .85, np.abs(wrap(la - np.pi / 2))) * smoothstep(.41, .435, y) * (1 - smoothstep(.6, .625, y)) * (wl > .5)
-        d += wl * hem * a * brk * (1 - .6 * kn) * folds(TAU * y / .056 + 1.5 * np.sin(la + .5) + 6 * (n2 - .5))
+        d += wl * hem * a * brk * (1 - .6 * kn) * folds(TAU * y / .075 + 2.4 * np.sin(la + .5 + side) + 9 * (n2 - .5))
         patch = np.maximum(patch, kn)
         seam += wl * hem * (y < .88) * (gauss(.09 * la / .0035) + gauss(.09 * wrap(la - np.pi) / .0035))
 
@@ -138,7 +136,7 @@ def suit_detail(ob):
     # colour: an off-white coverall (tinted yellow by the material) with wear and dirt
     grime = .22 * smoothstep(.42, .72, fbm(P * 4, 4, 9)) + .12 * smoothstep(.5, .8, fbm(P * 17, 3, 4))
     low = .30 * (1 - smoothstep(.25, .8, y))
-    col = (1 - grime) * (1 - low) * (1 - .38 * patch) * (1 - .16 * np.clip(seam, 0, 1)) * (1 - .06 * flap)
+    col = (1 - grime) * (1 - low) * (1 - .5 * patch) * (1 - .16 * np.clip(seam, 0, 1)) * (1 - .06 * flap)
     base = np.array([.84, .83, .78])
     c = col[:, None] * base[None]
     c = c * (1 - patch[:, None] * np.array([0, .02, .06]))
@@ -201,7 +199,7 @@ def body_shapes():
                      [1.35, .21, .16, 0], [1.43, .195, .14, -.006], [1.49, .15, .115, -.01], [1.53, .105, .1, -.006], [1.57, .09, .09, 0]])
     suit.tube(np.stack([np.zeros(len(rows)), rows[:, 0], rows[:, 3]], 1), rows[:, 1:3], sub=4, seg=40)
     arm = Shape()
-    rows = np.array([[-.04, .078, .082], [.04, .09, .092], [.14, .08, .082], [.24, .071, .073], [.29, .069, .071],
+    rows = np.array([[-.07, .03, .035], [-.035, .066, .07], [.03, .084, .088], [.14, .08, .082], [.24, .071, .073], [.29, .069, .071],
                      [.36, .067, .069], [.44, .064, .066], [.47, .05, .05], [.535, .042, .042]])
     arm.tube(SH[None] + rows[:, :1] * D[None], rows[:, 1:], sub=4, seg=28)
     suit.merge(arm).merge(arm.mirrored())
@@ -213,8 +211,8 @@ def body_shapes():
     leg.box((LEGX + .09, .745, .0), (.046, .045, .14))                 # its flap
     suit.merge(leg).merge(leg.mirrored())
     # hood: roomy, a little peak at the back, gathered rim around the face, cape onto the shoulders
-    suit.ellipsoid((0, 1.665, -.005), (.13, .155, .147))
-    suit.ellipsoid((0, 1.72, -.055), (.1, .1, .112))
+    suit.ellipsoid((0, 1.67, -.008), (.138, .163, .155))
+    suit.ellipsoid((0, 1.73, -.06), (.105, .105, .118))
     rows = np.array([[1.47, .17, .13, -.01], [1.52, .135, .118, -.008], [1.57, .112, .112, -.004], [1.64, .11, .12, 0]])
     suit.tube(np.stack([np.zeros(len(rows)), rows[:, 0], rows[:, 3]], 1), rows[:, 1:3], sub=3, seg=32)
     a = np.linspace(0, TAU, 40, endpoint=False)

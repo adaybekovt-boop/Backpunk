@@ -31,6 +31,10 @@ def smoothstep(a, b, x):
 def gauss(x):
     return np.exp(-np.asarray(x, float) ** 2)
 
+def folds(phase):
+    """Cloth-like ridges: rounded tops, sharp valleys."""
+    return np.abs(np.sin(np.asarray(phase) / 2)) ** .8 - .62
+
 # ---------------------------------------------------------------- noise
 def _hash(i, j, k, seed):
     h = (i * 374761393 + j * 668265263 + k * 1274126177 + seed * 974711) & 0xffffffff
@@ -250,7 +254,8 @@ def decimated(ob, tris):
     bpy.data.meshes.remove(me)
     return v, t
 def select_only(obs, active=None):
-    for o in bpy.context.view_layer.objects:
+    bpy.context.view_layer.update()
+    for o in bpy.context.scene.objects:
         o.select_set(False)
     for o in obs:
         o.select_set(True)
@@ -304,13 +309,22 @@ def chain_weights(P, chains, names):
         for j, b in enumerate(ch.bones):
             W[:, names.index(b)] += c * a[:, j]
     tot = W.sum(1, keepdims=True)
-    return W / np.where(tot > 1e-30, tot, 1)
+    far = tot[:, 0] < 1e-30
+    if far.any():                                       # beyond every falloff: nearest chain's first bone
+        dn = np.stack([ch.coords(P[far])[0] for ch in chains], 1)
+        near = np.argmin(dn, 1)
+        for i, k in zip(np.where(far)[0], near):
+            W[i, names.index(chains[k].bones[min(2, len(chains[k].bones) - 1)])] = 1
+        tot = W.sum(1, keepdims=True)
+    return W / tot
 
 def limit_weights(W, k=4):
     idx = np.argsort(-W, axis=1)[:, :k]
     out = np.zeros_like(W)
     np.put_along_axis(out, idx, np.take_along_axis(W, idx, 1), 1)
     out[out < .01] = 0
+    lost = out.sum(1) <= 0                              # far from every chain: follow the nearest one
+    out[lost, np.argmax(W[lost], 1)] = 1
     return out / out.sum(1, keepdims=True)
 
 def make_armature(name, bones):
@@ -701,14 +715,14 @@ def export_glb(path, objects):
     select_only(objects)
     bpy.ops.export_scene.gltf(
         filepath=path, export_format='GLB', use_selection=True, export_yup=True, export_apply=False,
-        export_tangents=True, export_materials='EXPORT', export_image_format='AUTO',
+        export_tangents=True, export_materials='EXPORT', export_image_format='JPEG', export_image_quality=90, export_jpeg_quality=90,
         export_animations=True, export_animation_mode='ACTIONS', export_force_sampling=True, export_frame_step=1,
         export_optimize_animation_size=False, export_anim_slide_to_zero=True, export_skins=True, export_all_influences=False,
         export_def_bones=False, export_morph=False, export_cameras=False, export_lights=False, export_extras=False,
         export_reset_pose_bones=True, export_rest_position_armature=True)
     log('exported', path, '%.2f MB' % (os.path.getsize(path) / 1e6))
 
-def preview_scene(res=(640, 800), world=.25):
+def preview_scene(res=(640, 800), world=.12):
     sc = bpy.context.scene
     sc.render.engine = 'BLENDER_EEVEE'
     sc.render.resolution_x, sc.render.resolution_y = res
@@ -730,9 +744,9 @@ def preview_scene(res=(640, 800), world=.25):
         o.location = Vector(to_bl(loc))
         o.rotation_euler = (Vector((0, 0, 1.0)) - o.location).to_track_quat('-Z', 'Y').to_euler()
         return o
-    light('key', 'AREA', (1.8, 3.2, 2.4), 500, (1, .96, .86), 2.5)
-    light('fill', 'AREA', (-2.6, 1.6, 1.5), 120, (.8, .88, 1), 3)
-    light('rim', 'AREA', (-.5, 2.6, -2.8), 260, (1, .9, .7), 2)
+    light('key', 'AREA', (1.8, 3.2, 2.4), 170, (1, .96, .86), 2.5)
+    light('fill', 'AREA', (-2.6, 1.6, 1.5), 45, (.8, .88, 1), 3)
+    light('rim', 'AREA', (-.5, 2.6, -2.8), 90, (1, .9, .7), 2)
     fl = mesh_object('floor', [(-6, 0, -6), (6, 0, -6), (6, 0, 6), (-6, 0, 6)], [(0, 3, 2, 1)])
     m = bpy.data.materials.new('floor')
     m.use_nodes = True

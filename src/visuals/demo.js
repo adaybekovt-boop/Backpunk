@@ -9,7 +9,7 @@ export async function squad(complex){
   const flag=visuals.flag()
   flag.object.position.set(x+1.7,0,z-1.3)
   const sitter=visuals.person({variant:0})
-  sitter.object.position.set(x-.95,0,z+.35);sitter.face(1,-.35);sitter.play('idle')
+  sitter.object.position.set(x-.95,0,z+.35);sitter.face(1,-.35);sitter.play('rest')
   const worker=visuals.person({variant:3})
   worker.object.position.set(x+.35,0,z+1.45);worker.face(0,1);worker.play('work')
   const planter=visuals.person({variant:1})
@@ -19,6 +19,16 @@ export async function squad(complex){
   carrier.hold(box);carrier.play('carry')
   const runner=visuals.person({variant:5})
   runner.play('run')
+  // A guard holding the line, a survivor waiting further out, and the thing that hunts them.
+  const guard=visuals.person({variant:2})
+  guard.object.position.set(x-1.9,0,z-1.5);guard.face(-1,-.6);guard.play('defend')
+  const {createCreature,createSurvivor}=await import('./creature.js')
+  const survivor=createSurvivor({id:'demo',x:x-2.4,z:z+1.9})
+  survivor.root.position.set(x-2.4,0,z+1.9)
+  const creature=createCreature()
+  creature.root.position.set(x-3.6,0,z-2.4);creature.root.rotation.y=Math.atan2(1,.55)
+  complex.scene.add(survivor.root,creature.root)
+  onFrame.add((dt,t)=>{survivor.setAnimation('idle',t);creature.setAnimation(Math.floor(t/5)%3===1?'work':Math.floor(t/5)%3===2?'run':'idle',t)})
   let replant=0
   onFrame.add((dt,t)=>{
     // Carrier walks a slow loop around the fire, runner a wider one.
@@ -34,5 +44,5 @@ export async function squad(complex){
   frames.squadTop=[x+.4,z+.2,14,0,0]
   frames.squadGame=[x,z,44,0,0]
   focus(...frames.squad)
-  return {fire,flag,people:[sitter,worker,planter,carrier,runner]}
+  return {fire,flag,people:[sitter,worker,planter,carrier,runner,guard],survivor,creature}
 }
