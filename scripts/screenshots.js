@@ -16,7 +16,7 @@ try {
   page.on('pageerror',err=>errors.push(err.message))
   page.on('console',msg=>{if(msg.type()==='error') errors.push(msg.text())})
   for (const seed of ['threshold','kelowna','echo-91']) {
-    await page.goto(url+'/?seed='+seed)
+    await page.goto(url+'/viewer.html?seed='+seed)
     await page.waitForFunction(()=>window.complex!==undefined,null,{timeout:15000})
     await page.screenshot({path:'screenshots/'+seed+'.png'})
     console.log(seed,await page.evaluate(()=>window.complex.world.rooms.length))

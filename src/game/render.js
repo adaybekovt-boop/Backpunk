@@ -10,7 +10,7 @@ export function createGameRenderer(world, sim, camCtrl, { canvas, assets = creat
   renderer.setSize(innerWidth, innerHeight)
   if (!canvas) document.body.append(renderer.domElement)
 
-  const { scene, fixtures, mounted } = buildScene(world, { includeItems: false, includeMarkers: false })
+  const { scene, fixtures, mounted } = buildScene(world, { renderer, includeItems: false, includeMarkers: false })
   const renderPass = atmosphere(renderer, scene, camCtrl.camera, mounted)
 
   // Dynamic gameplay layers

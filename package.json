@@ -7,7 +7,10 @@
     "generate": "node scripts/export.js",
     "test": "node --test",
     "screenshots": "node scripts/screenshots.js",
-    "audit": "node scripts/audit.js"
+    "audit": "node scripts/audit.js",
+    "assets": "node scripts/fetch-assets.js",
+    "look": "node scripts/look.js",
+    "compare": "node scripts/compare.js"
   },
   "dependencies": {
     "three": "0.180.0"

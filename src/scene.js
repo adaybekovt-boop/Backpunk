@@ -1,11 +1,13 @@
 import * as THREE from 'three'
-import {model} from './props.js'
 import {floorPlan} from './finish.js'
 import {surface,lampGlow} from './material.js'
+import {bakeLight} from './render/bake.js'
+import {setBake} from './render/lighting.js'
+import {itemLayer} from './visuals/items.js'
 import {RoundedBoxGeometry} from '/node_modules/three/examples/jsm/geometries/RoundedBoxGeometry.js'
 
 // Floor, vertical wall, cut face. Flat colours stay legible without a light rig.
-const palette={
+export const palette={
   common:    ['#b99b54','#f4c53c','#473822'],
   chamber:   ['#c2a362','#f6c43c','#4a3b24'],
   household: ['#ad9263','#d9b065','#47362b'],
@@ -37,7 +39,8 @@ function batch(scene,rounded=false,plan=null) {
     const normals=geo.getAttribute('normal')
     const rgb=[]
     for(let i=0;i<normals.count;i++){
-      const s=.56+.44*Math.max(0,normals.getY(i))+.18*Math.max(0,normals.getZ(i))
+      // Lit materials get their shading from the baked light; flat ones fake it per face.
+      const s=plan?1:.56+.44*Math.max(0,normals.getY(i))+.18*Math.max(0,normals.getZ(i))
       rgb.push(s,s,s)
     }
     geo.setAttribute('color',new THREE.Float32BufferAttribute(rgb,3))
@@ -81,10 +84,16 @@ function slope(scene,r,rise,floor,plan){
   scene.add(ramp)
 }
 
-export function buildScene(world, { includeItems = true, includeMarkers = true } = {}) {
+// renderer: the WebGLRenderer that will draw the scene (the light bake runs on its GPU context).
+// includeItems: world items as instanced CC0 models (call loadVisuals() first).
+// includeMarkers: survey markers for base sites, survivors and the start.
+export function buildScene(world,{renderer,includeItems=true,includeMarkers=true}={}) {
+  if(!renderer?.isWebGLRenderer)throw Error('buildScene(world,{renderer}) needs the WebGLRenderer: lighting is baked on its GPU context')
   const scene=new THREE.Scene()
-  scene.background=new THREE.Color('#191b1a')
+  scene.background=new THREE.Color('#0b0a08')
   const plan=floorPlan(world)
+  const bake=bakeLight(renderer,world,plan,r=>palette[world.areas[r.area].kind][0])
+  setBake(bake)
   const {box,finish}=batch(scene,false,plan)
   const roomStyle=id=>palette[world.areas[world.rooms[id].area].kind]
   const ramps=new Map(world.anomalies.filter(a=>a.kind==='slope').map(a=>[a.room,a]))
@@ -147,10 +156,13 @@ export function buildScene(world, { includeItems = true, includeMarkers = true }
       box(x,.009,z,w+.42,.035,d+.42,'#71948d')
       box(x,.044,z,w+.30,.05,d+.30,'#e0e5d5')
       box(x,.05,z,w,.05,d,'#376f72')
-      box(x,.1,z,w-.38,.01,d-.38,'#539e9d')
-      box(x,.11,z,w-1.2,.01,d-1.2,'#498f91')
+      box.layer=13
+      box(x,.1,z,w-.38,.01,d-.38,'#2f6f70')
+      box.layer=0
       for (let k=0;k<3;k++) box(x-w/2+.19+k*.29,.13,z, .29,.025,2.3,'#8fc4bc')
-      for (let k=2;k<d-1;k+=2) box(x,.125,z-d/2+k,w-2,.007,.075,'#397f82')
+      box.layer=13
+      for (let k=2;k<d-1;k+=2) box(x,.112,z-d/2+k,w-2,.002,.075,'#173c3f')
+      box.layer=0
       continue
     }
     const pillar=(w,d)=>{
@@ -195,11 +207,7 @@ export function buildScene(world, { includeItems = true, includeMarkers = true }
     box(x,.006,z,w-.22,.002,d-.22,'#b58a48')
     box(x,.008,z,w-.35,.002,d-.35,'#803921')
   }
-  if (includeItems) {
-    const props=batch(scene,true,plan)
-    for (const item of world.items) model(props.box,item)
-    props.finish()
-  }
+  if (includeItems) scene.add(itemLayer(world))
   if (includeMarkers) {
     // Survey markers represent sites only. No agents or game behaviour.
     box.layer=9
@@ -243,5 +251,5 @@ export function buildScene(world, { includeItems = true, includeMarkers = true }
   fixtures.visible=false
   const wallLights=mounted.finish()
   wallLights.add(lampGlow(world.lamps))
-  return {scene,fixtures,mounted:wallLights}
+  return {scene,fixtures,mounted:wallLights,bake,plan}
 }

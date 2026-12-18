@@ -3,6 +3,14 @@ import { readFile } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
 import { generate } from '../src/generate.js'
 
+const types={'.js':'text/javascript','.html':'text/html','.json':'application/json','.gltf':'model/gltf+json',
+  '.bin':'application/octet-stream','.jpg':'image/jpeg','.png':'image/png'}
+// Served paths: the page, project sources, three.js and its example modules, and the CC0 assets.
+const allowed=file=>['/index.html','/viewer.html','/node_modules/three/build/three.module.js','/node_modules/three/build/three.core.js'].includes(file)
+  || /^\/src\/(?:[a-z0-9-]+\/)?[a-z0-9-]+\.js$/.test(file)
+  || /^\/node_modules\/three\/examples\/jsm\/[\w/.-]+\.js$/.test(file)
+  || /^\/assets\/[\w/.-]+\.(?:json|gltf|bin|jpg|png)$/.test(file)
+
 export function start(port=4173) {
   const server=createServer(async (req,res)=>{
     const url=new URL(req.url,'http://localhost')
@@ -11,13 +19,12 @@ export function start(port=4173) {
       res.setHeader('Content-Type','application/json')
       return res.end(JSON.stringify(generate(url.searchParams.get('seed')??crypto.randomUUID())))
     }
-    const file=path==='/'?'/index.html':path
-    if(!['/index.html','/node_modules/three/examples/jsm/geometries/RoundedBoxGeometry.js','/node_modules/three/build/three.module.js',
-        '/node_modules/three/build/three.core.js'].includes(file) && !/^\/src\/([a-z0-9-]+\/)?[a-z0-9-]+\.js$/.test(file))
-      return res.writeHead(404).end()
+    const file=path==='/'?'/index.html':decodeURIComponent(path)
+    if(file.includes('..') || !allowed(file)) return res.writeHead(404).end()
     try {
       const data=await readFile(new URL('..'+file,import.meta.url))
-      res.setHeader('Content-Type',file.endsWith('.js')?'text/javascript':'text/html')
+      res.setHeader('Content-Type',types[file.slice(file.lastIndexOf('.'))]||'application/octet-stream')
+      if(file.startsWith('/assets/'))res.setHeader('Cache-Control','max-age=3600')
       res.end(data)
     } catch {res.writeHead(404).end()}
   })

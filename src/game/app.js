@@ -2,6 +2,9 @@ import { generate } from '../generate.js'
 import { createSimulation } from './sim.js'
 import { createTopDownCamera } from './camera.js'
 import { createGameRenderer } from './render.js'
+import { createPlaceholderAssets } from './assets.js'
+import { loadVisuals } from '../visuals/index.js'
+import { createGameAssets } from '../visuals/game.js'
 import { createUI } from './ui.js'
 import { createSoundStub } from './sound.js'
 
@@ -21,7 +24,8 @@ const sim = createSimulation(world, {
 const cam = createTopDownCamera(world, canvas)
 cam.frameStartAndNearestBase()
 
-const gfx = createGameRenderer(world, sim, cam, { canvas })
+await loadVisuals()
+const gfx = createGameRenderer(world, sim, cam, { canvas, assets: createGameAssets(createPlaceholderAssets()) })
 
 const uiState = {
   selectedUnitId: sim.state.squad[0].id,

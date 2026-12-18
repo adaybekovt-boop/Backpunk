@@ -17,7 +17,7 @@ let browser
 try {
   browser = await chromium.launch({
     executablePath,
-    args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader']
+    args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist']
   })
   const errors = []
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
