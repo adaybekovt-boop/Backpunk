@@ -17,7 +17,7 @@ export function floorPlan(world){
   const z0=Math.min(...world.rooms.map(r=>r.z))-4
   const w=Math.max(...world.rooms.map(r=>r.x+r.w))-x0+4
   const d=Math.max(...world.rooms.map(r=>r.z+r.d))-z0+4
-  const k=Math.min(8,Math.floor(4000/Math.max(w,d)))
+  const k=Math.max(2,Math.min(8,Math.floor(3072/Math.max(w,d))))
   const width=w*k,height=d*k
   const data=new Uint8Array(width*height*4)
   for(const r of world.rooms){

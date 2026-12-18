@@ -31,7 +31,8 @@ const cellSize = 4
 const special=Object.keys(roomSizes)
 
 // Overlapping footprints along bent spines keep the silhouette connected.
-function footprint({int, roll, pick, shuffle}) {
+function footprint({int, roll, pick, shuffle}, size = 'large') {
+  const large = size !== 'small'
   const cells = new Map()
   function stamp(cx,cz,w,h,hall=false) {
     for (let x=cx-w; x<=cx+w; x++) for (let z=cz-h; z<=cz+h; z++) {
@@ -41,17 +42,33 @@ function footprint({int, roll, pick, shuffle}) {
   }
   stamp(0,0,int(5,7),int(4,6),true)
   stamp(0,0,10,8)
-  const arms = int(4,7), phase = roll()*6.28
+  const arms = large ? int(6,9) : int(4,7), phase = roll()*6.28
   for (let i=0; i<arms; i++) {
     let angle = phase + (i + roll()*.48)*Math.PI*2/arms
-    let x=0, z=0
-    const steps=int(3,6)
+    let x=0, z=0, pw=10, ph=8
+    const steps = large ? int(7,10) : int(3,6)
     for (let step=0; step<steps; step++) {
       angle += (roll()-.5)*1.3
-      x += Math.round(Math.cos(angle)*int(6,9))
-      z += Math.round(Math.sin(angle)*int(5,7))
-      stamp(x,z,int(5,9),int(4,7))
-      if (roll()<.55) stamp(x+int(-7,7),z+int(-6,6),int(2,6),int(2,5))
+      const sw = int(5,9), sh = int(4,7)
+      let dx = Math.round(Math.cos(angle)*(large ? int(7,10) : int(6,9)))
+      let dz = Math.round(Math.sin(angle)*(large ? int(6,9) : int(5,7)))
+      if (large) {
+        const ox = Math.max(1, pw + sw - 2), oz = Math.max(1, ph + sh - 2)
+        dx = Math.max(-ox, Math.min(ox, dx))
+        dz = Math.max(-oz, Math.min(oz, dz))
+        if (Math.abs(dx) === ox && Math.abs(dz) === oz) dz = Math.sign(dz) * Math.max(0, oz - 2)
+      }
+      x += dx; z += dz; pw = sw; ph = sh
+      stamp(x,z,sw,sh)
+      if (roll()<(large ? .62 : .55)) {
+        const bw = int(2,6), bh = int(2,5)
+        let bx = int(-7,7), bz = int(-6,6)
+        if (large) {
+          bx = Math.max(-(sw + bw - 2), Math.min(sw + bw - 2, bx))
+          bz = Math.max(-(sh + bh - 2), Math.min(sh + bh - 2, bz))
+        }
+        stamp(x+bx,z+bz,bw,bh)
+      }
     }
   }
   const outer = [...cells.values()].filter(c=>c.area<0)
@@ -59,7 +76,9 @@ function footprint({int, roll, pick, shuffle}) {
   // Spread anchors over the footprint. Simultaneous flood fill gives each
   // district a single connected region even around re-entrant boundaries.
   const queue = [],anchors=[]
-  const kinds = shuffle([...special,...Array(int(8,13)).fill('common')])
+  const kinds = shuffle([...special,...Array(large ? int(16,24) : int(8,13)).fill('common')])
+  const capDist = large ? 34 : 18
+  const tries = large ? 140 : 90
   for (const kind of kinds) {
     // Protect a 2x2 core before the flood. Even a coastal anchor must
     // admit one full-size room, regardless of subsequent boundary shape.
@@ -71,10 +90,10 @@ function footprint({int, roll, pick, shuffle}) {
         cells.get(key(c.x+1,c.z+1))?.area===-1
     }
     let best, score=-1
-    for (let j=0; j<90; j++) {
+    for (let j=0; j<tries; j++) {
       const c=pick(outer)
       if (!available(c)) continue
-      let d=Math.min(18,Math.hypot(c.x,c.z))
+      let d=Math.min(capDist,Math.hypot(c.x,c.z))
       for (const a of anchors) d=Math.min(d,Math.hypot(c.x-a.x,c.z-a.z))
       if (d>score) { best=c; score=d }
     }
@@ -175,9 +194,9 @@ function connect(world,edges,{roll,int,pick}) {
   }
 }
 
-export function generate(seed) {
+export function generate(seed, { size = 'large' } = {}) {
   const rng=randomSource(seed)
-  const {areas,cells}=footprint(rng)
+  const {areas,cells}=footprint(rng, size)
   const rooms=partition(cells,areas,rng)
   const world={version:2,seed:String(seed),areas,rooms,passages:[],walls:[],
     obstacles:[],items:[],bases:[],survivors:[],lamps:[],anomalies:[]}

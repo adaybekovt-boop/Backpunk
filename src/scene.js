@@ -25,14 +25,21 @@ const shade=(color,factor)=>new THREE.Color(color).multiplyScalar(factor)
 function batch(scene,rounded=false,plan=null) {
   const tiles=new Map()
   const obj=new THREE.Object3D()
+  const TILE=24
   function box(x,y,z,w,h,d,color,angle=0,lean=0) {
     obj.position.set(x,y+h/2,z)
     obj.scale.set(w,h,d)
     obj.rotation.set(0,angle,lean)
     obj.updateMatrix()
-    const key=Math.floor(x/16)+','+Math.floor(z/16)
-    if(!tiles.has(key)) tiles.set(key,[])
-    tiles.get(key).push([obj.matrix.clone(),new THREE.Color(color),box.layer||0])
+    const key=Math.floor(x/TILE)+','+Math.floor(z/TILE)
+    let tile=tiles.get(key)
+    if(!tile){tile={pieces:[],x0:Infinity,z0:Infinity,x1:-Infinity,z1:-Infinity};tiles.set(key,tile)}
+    const hw=Math.max(w,d)/2,hd=hw
+    if(x-hw<tile.x0)tile.x0=x-hw
+    if(x+hw>tile.x1)tile.x1=x+hw
+    if(z-hd<tile.z0)tile.z0=z-hd
+    if(z+hd>tile.z1)tile.z1=z+hd
+    tile.pieces.push([obj.matrix.clone(),new THREE.Color(color),box.layer||0])
   }
   function finish(){
     const geo=rounded ? new RoundedBoxGeometry(1,1,1,1,.072) : new THREE.BoxGeometry()
@@ -46,11 +53,14 @@ function batch(scene,rounded=false,plan=null) {
     geo.setAttribute('color',new THREE.Float32BufferAttribute(rgb,3))
     const mat=plan?surface(plan,rounded):new THREE.MeshBasicMaterial({vertexColors:true})
     const group=new THREE.Group()
-    for(const pieces of tiles.values()){
+    for(const tile of tiles.values()){
+      const pieces=tile.pieces
       const shape=plan && !rounded ? geo.clone():geo
       if(shape!==geo)shape.setAttribute('layerID',new THREE.InstancedBufferAttribute(new Float32Array(pieces.map(t=>t[2])),1))
       const mesh=new THREE.InstancedMesh(shape,mat,pieces.length)
       pieces.forEach(([m,col],i)=>{mesh.setMatrixAt(i,m); mesh.setColorAt(i,col)})
+      mesh.userData.tile={x0:tile.x0,z0:tile.z0,x1:tile.x1,z1:tile.z1}
+      mesh.computeBoundingSphere()
       group.add(mesh)
     }
     scene.add(group)
@@ -81,7 +91,10 @@ function slope(scene,r,rise,floor,plan){
   const ramp=new THREE.InstancedMesh(geo,mat,1)
   ramp.setMatrixAt(0,new THREE.Matrix4())
   ramp.setColorAt(0,new THREE.Color(0xffffff))
+  ramp.userData.tile={x0:x,z0:z,x1:x+w,z1:z+d}
+  ramp.computeBoundingSphere()
   scene.add(ramp)
+  return ramp
 }
 
 // renderer: the WebGLRenderer that will draw the scene (the light bake runs on its GPU context).
@@ -255,5 +268,7 @@ export function buildScene(world,{renderer,includeItems=true,includeMarkers=true
   fixtures.visible=false
   const wallLights=mounted.finish()
   wallLights.add(lampGlow(lamps))
-  return {scene,fixtures,mounted:wallLights,bake,plan}
+  const cullables=[]
+  scene.traverse(o=>{if(o.userData?.tile)cullables.push(o)})
+  return {scene,fixtures,mounted:wallLights,bake,plan,cullables}
 }

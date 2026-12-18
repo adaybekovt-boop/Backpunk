@@ -239,14 +239,31 @@ export function lampGlow(lamps){
       }`
   })
   const fixtures=lamps.filter(l=>l.mount)
-  const mesh=new THREE.InstancedMesh(geo,material,fixtures.length)
-  fixtures.forEach((l,i)=>{
-    const a=l.turn*Math.PI/2
-    const dir=new THREE.Vector3(Math.sin(a),0,Math.cos(a))
-    const t=new THREE.Matrix4().makeRotationY(a-Math.PI/2)
-    t.setPosition(l.x+.16*dir.x,l.y,l.z+.16*dir.z)
-    mesh.setMatrixAt(i,t)
-    mesh.setColorAt(i,new THREE.Color(l.tint==='cool'?'#c6e3f3':l.tint==='red'?'#ffad7b':'#ffcf85'))
-  })
-  return mesh
+  const TILE=24
+  const tiles=new Map()
+  for(const l of fixtures){
+    const key=Math.floor(l.x/TILE)+','+Math.floor(l.z/TILE)
+    let list=tiles.get(key)
+    if(!list) tiles.set(key,list=[])
+    list.push(l)
+  }
+  const group=new THREE.Group()
+  for(const list of tiles.values()){
+    const mesh=new THREE.InstancedMesh(geo,material,list.length)
+    let x0=Infinity,z0=Infinity,x1=-Infinity,z1=-Infinity
+    list.forEach((l,i)=>{
+      const a=l.turn*Math.PI/2
+      const dir=new THREE.Vector3(Math.sin(a),0,Math.cos(a))
+      const px=l.x+.16*dir.x,pz=l.z+.16*dir.z
+      const t=new THREE.Matrix4().makeRotationY(a-Math.PI/2)
+      t.setPosition(px,l.y,pz)
+      mesh.setMatrixAt(i,t)
+      mesh.setColorAt(i,new THREE.Color(l.tint==='cool'?'#c6e3f3':l.tint==='red'?'#ffad7b':'#ffcf85'))
+      if(px<x0)x0=px; if(px>x1)x1=px; if(pz<z0)z0=pz; if(pz>z1)z1=pz
+    })
+    mesh.userData.tile={x0:x0-3,z0:z0-3,x1:x1+3,z1:z1+3}
+    mesh.computeBoundingSphere()
+    group.add(mesh)
+  }
+  return group
 }
