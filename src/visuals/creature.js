@@ -8,7 +8,7 @@ import {Person} from './people.js'
 // contract in src/game/assets.js: {root, setAnimation(name, time)} with time in absolute seconds.
 // The creature model comes from assets/models/creature/creature.glb, built by
 // scripts/blender/creature.py (an original design, see CREDITS.md).
-const MODEL='/assets/models/creature/creature.glb'
+const MODEL=new URL('../../assets/models/creature/creature.glb',import.meta.url).href
 export const CREATURE_SPEED=1.9   // metres per second that matches its run (stalk) cycle
 // The creature has idle, run and work (attack swipe); the other actor names fall back to those.
 const ALIAS={carry:'run','plant-flag':'idle',sit:'idle',rest:'idle',defend:'work'}

@@ -2,7 +2,8 @@
 // The module must stay importable in Node (no window / AudioContext at import time) and must never throw:
 // a missing file or a missing AudioContext only means silence.
 
-const AUDIO_DIR = '/assets/audio/'
+// Relative to this module, so the game runs from any folder of any host.
+const AUDIO_DIR = new URL('../../assets/audio/', import.meta.url).href
 
 // name -> [file stem(s), base gain]. Gains bring the files (about -17..-22 LUFS one-shots, -30 LUFS beds)
 // down to a quiet mix with a lot of headroom.

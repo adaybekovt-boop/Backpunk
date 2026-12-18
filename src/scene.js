@@ -4,7 +4,7 @@ import {surface,lampGlow} from './material.js'
 import {bakeLight} from './render/bake.js'
 import {setBake} from './render/lighting.js'
 import {itemLayer} from './visuals/items.js'
-import {RoundedBoxGeometry} from '/node_modules/three/examples/jsm/geometries/RoundedBoxGeometry.js'
+import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 
 // Floor, vertical wall, cut face. Flat colours stay legible without a light rig.
 export const palette={

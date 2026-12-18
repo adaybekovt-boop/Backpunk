@@ -13,7 +13,7 @@ const server = start(0)
 await once(server, 'listening')
 const brave = '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser'
 const executablePath = process.env.BROWSER_PATH || (!existsSync(chromium.executablePath()) && existsSync(brave) ? brave : undefined)
-const args = ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist']
+const args = ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader']
 if (opt.uncapped) args.push('--disable-frame-rate-limit', '--disable-gpu-vsync')
 const browser = await chromium.launch({ executablePath, args, headless: !opt.headed })
 try {

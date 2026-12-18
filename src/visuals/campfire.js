@@ -96,7 +96,7 @@ function logs(){
 
 export async function loadCampfire(){
   if(ring)return
-  const g=await new GLTFLoader().loadAsync('/assets/models/stone_fire_pit/stone_fire_pit.gltf')
+  const g=await new GLTFLoader().loadAsync(new URL('../../assets/models/stone_fire_pit/stone_fire_pit.gltf',import.meta.url).href)
   ring=g.scene
   const box=new THREE.Box3().setFromObject(ring)
   const size=box.getSize(new THREE.Vector3())

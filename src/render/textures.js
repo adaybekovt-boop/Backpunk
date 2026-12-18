@@ -33,9 +33,9 @@ export async function surfaceTextures(){
   const n=LAYERS.length, plane=SIZE*SIZE*4
   const albedo=new Uint8Array(plane*n), normal=new Uint8Array(plane*n)
   // Only request the maps a texture ships with (assets/manifest.json), so no 404s reach the console.
-  const manifest=await (await fetch('/assets/manifest.json')).json()
+  const manifest=await (await fetch(new URL('../../assets/manifest.json',import.meta.url))).json()
   await Promise.all(LAYERS.map(async(name,i)=>{
-    const base='/assets/textures/'+name+'/'
+    const base=new URL('../../assets/textures/'+name+'/',import.meta.url).href
     const has=manifest.textures[name]?.maps??['albedo','normal','rough','ao']
     const [a,o,nm,r]=await Promise.all(['albedo','ao','normal','rough'].map(m=>has.includes(m)?pixels(base+m+'.jpg'):null))
     for(let p=0,q=i*plane;p<plane;p+=4,q+=4){
@@ -51,7 +51,7 @@ const cache=new Map()
 export function detailTexture(name,map){
   const key=name+'/'+map
   if(!cache.has(key)){
-    const t=new THREE.TextureLoader().load('/assets/textures/'+name+'/'+map+'.jpg')
+    const t=new THREE.TextureLoader().load(new URL('../../assets/textures/'+name+'/'+map+'.jpg',import.meta.url).href)
     t.wrapS=t.wrapT=THREE.RepeatWrapping
     t.anisotropy=8
     t.colorSpace=map==='albedo'?THREE.SRGBColorSpace:THREE.NoColorSpace

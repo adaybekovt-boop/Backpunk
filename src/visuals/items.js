@@ -79,7 +79,7 @@ const ready=new Map()     // id -> loaded source
 async function load(id){
   if(sources.has(id))return sources.get(id)
   const made=AUTHORED.has(id)
-  const p=loader.loadAsync('/assets/models/'+id+'/'+id+(made?'.glb':'.gltf')).then(g=>{
+  const p=loader.loadAsync(new URL('../../assets/models/'+id+'/'+id+(made?'.glb':'.gltf'),import.meta.url).href).then(g=>{
     const root=g.scene
     root.rotation.y=YAW[id]??0
     root.updateMatrixWorld(true)

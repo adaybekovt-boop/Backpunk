@@ -27,7 +27,7 @@ export const VARIANTS=[
 const KITS=['pack','tank','lamp','pouches']
 const ARM_ANGLE=40*Math.PI/180   // the arms are bound 40 degrees out from the body
 
-const MODEL='/assets/models/hazmat/hazmat.glb'
+const MODEL=new URL('../../assets/models/hazmat/hazmat.glb',import.meta.url).href
 let source,loading
 const suits=new Map()
 
