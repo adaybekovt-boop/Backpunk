@@ -81,7 +81,7 @@ function slope(scene,r,rise,floor,plan){
   scene.add(ramp)
 }
 
-export function buildScene(world) {
+export function buildScene(world, { includeItems = true, includeMarkers = true } = {}) {
   const scene=new THREE.Scene()
   scene.background=new THREE.Color('#191b1a')
   const plan=floorPlan(world)
@@ -195,26 +195,30 @@ export function buildScene(world) {
     box(x,.006,z,w-.22,.002,d-.22,'#b58a48')
     box(x,.008,z,w-.35,.002,d-.35,'#803921')
   }
-  const props=batch(scene,true,plan)
-  for (const item of world.items) model(props.box,item)
-  props.finish()
-  // Survey markers represent sites only. No agents or game behaviour.
-  box.layer=9
-  for (const b of world.bases) {
-    box(b.x,0,b.z,.16,2.5,.16,'#414136')
-    box(b.x+.65,2.44,b.z,1.29,.09,.76,'#f4e6ba')
-    box(b.x+.65,2.54,b.z,.62,.02,.49,'#467359')
+  if (includeItems) {
+    const props=batch(scene,true,plan)
+    for (const item of world.items) model(props.box,item)
+    props.finish()
   }
-  for(const s of world.survivors) {
-    box(s.x,.025,s.z,1.1,.07,1.1,'#71392b')
-    box(s.x,.10,s.z,.23,.02,.79,'#ffecd1')
-    box(s.x,.10,s.z,.79,.02,.23,'#ffecd1')
+  if (includeMarkers) {
+    // Survey markers represent sites only. No agents or game behaviour.
+    box.layer=9
+    for (const b of world.bases) {
+      box(b.x,0,b.z,.16,2.5,.16,'#414136')
+      box(b.x+.65,2.44,b.z,1.29,.09,.76,'#f4e6ba')
+      box(b.x+.65,2.54,b.z,.62,.02,.49,'#467359')
+    }
+    for(const s of world.survivors) {
+      box(s.x,.025,s.z,1.1,.07,1.1,'#71392b')
+      box(s.x,.10,s.z,.23,.02,.79,'#ffecd1')
+      box(s.x,.10,s.z,.79,.02,.23,'#ffecd1')
+    }
+    box.layer=9
+    const {x,z}=world.start
+    box(x,.012,z,2.4,.03,2.4,'#544d37')
+    box(x,.042,z,2,.03,2,'#f7da91')
+    box(x,.072,z,1.4,.03,1.4,'#ab4027')
   }
-  box.layer=9
-  const {x,z}=world.start
-  box(x,.012,z,2.4,.03,2.4,'#544d37')
-  box(x,.042,z,2,.03,2,'#f7da91')
-  box(x,.072,z,1.4,.03,1.4,'#ab4027')
   finish()
   const lights=batch(scene), mounted=batch(scene,false,plan)
   for (const l of world.lamps) {
