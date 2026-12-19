@@ -1,0 +1,170 @@
+{
+  "small": {
+    "load": {
+      "mapSize": "small",
+      "rooms": 518,
+      "walls": 2260,
+      "items": 1283,
+      "lamps": 2872,
+      "genMs": 99,
+      "assetsMs": 2813,
+      "sceneBuildMs": 11993,
+      "totalMs": 14924
+    },
+    "views": {
+      "play": {
+        "fps": 0.4,
+        "medianFps": 0.4,
+        "avgMs": 2525.2,
+        "medianMs": 2510.7,
+        "rawTimes": [
+          2646.6,
+          2572.4,
+          2493.6,
+          2510.7,
+          2402.6
+        ],
+        "calls": 155,
+        "triangles": 341283,
+        "totalTiles": 1973,
+        "visibleTiles": 91,
+        "itemTiles": 1539,
+        "cullPct": 95
+      },
+      "map": {
+        "fps": 0.4,
+        "medianFps": 0.4,
+        "avgMs": 2846.7,
+        "medianMs": 2851.4,
+        "rawTimes": [
+          2913.9,
+          2899.5,
+          2799.1,
+          2769.4,
+          2851.4
+        ],
+        "calls": 298,
+        "triangles": 370141,
+        "totalTiles": 1973,
+        "visibleTiles": 1970,
+        "itemTiles": 1539,
+        "cullPct": 0
+      }
+    }
+  },
+  "large": {
+    "load": {
+      "mapSize": "large",
+      "rooms": 1308,
+      "walls": 5763,
+      "items": 2863,
+      "lamps": 6913,
+      "genMs": 172,
+      "assetsMs": 2813,
+      "sceneBuildMs": 27261,
+      "totalMs": 30271
+    },
+    "views": {
+      "play": {
+        "fps": 0.1,
+        "medianFps": 0.1,
+        "avgMs": 7273.8,
+        "medianMs": 7257.6,
+        "rawTimes": [
+          7436.6,
+          7164.9,
+          7134.1,
+          7375.6,
+          7257.6
+        ],
+        "calls": 493,
+        "triangles": 5142651,
+        "totalTiles": 4642,
+        "visibleTiles": 459,
+        "itemTiles": 3606,
+        "cullPct": 90
+      },
+      "map": {
+        "fps": 0.2,
+        "medianFps": 0.2,
+        "avgMs": 4002.1,
+        "medianMs": 4026.6,
+        "rawTimes": [
+          4046.1,
+          3950.6,
+          3958.4,
+          4028.7,
+          4026.6
+        ],
+        "calls": 481,
+        "triangles": 613345,
+        "totalTiles": 4642,
+        "visibleTiles": 4641,
+        "itemTiles": 3606,
+        "cullPct": 0
+      }
+    }
+  },
+  "ui": {
+    "radioState": {
+      "context": "running",
+      "loaded": 70,
+      "expected": 70,
+      "loadErrors": 0,
+      "voices": 2,
+      "output": {
+        "peakDb": -27.6,
+        "rmsDb": -37.9
+      },
+      "radioDurations": {
+        "radio_clear": 3.265,
+        "radio_weak": 3.272,
+        "rescue_call": 3.57,
+        "radio_mutter": 6.808,
+        "found_survivor": 3.285,
+        "squelch_close": 0.137,
+        "squelch_open": 0.156,
+        "creature_warning": 3.332
+      }
+    },
+    "cmdbarCheck": {
+      "open": true,
+      "btnCount": 7,
+      "labels": [
+        "Resources",
+        "Food",
+        "Builder",
+        "Scout",
+        "Guard",
+        "Rest",
+        "Auto"
+      ],
+      "rect": {
+        "x": 267,
+        "y": 648,
+        "w": 670,
+        "h": 60
+      },
+      "overflowX": false,
+      "rightGap": 15,
+      "leftGap": 15
+    },
+    "ruCmdbarCheck": {
+      "open": true,
+      "labels": [
+        "Ресурсы",
+        "Еда",
+        "Стройка",
+        "Разведка",
+        "Охрана",
+        "Отдых",
+        "Авто"
+      ],
+      "overflowX": false
+    },
+    "afterCardRole": "food",
+    "afterCmdRole": "resources"
+  },
+  "errors": [],
+  "missing": []
+}

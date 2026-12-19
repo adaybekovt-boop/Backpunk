@@ -7,6 +7,7 @@ import { ANIMATIONS } from './src/game/config.js'
 import { readFileSync } from 'node:fs'
 import { threeFiles } from './scripts/vendor.js'
 import { runOrderCheck } from './scripts/order-check.js'
+import { runRoleCheck } from './scripts/role-check.js'
 
 function tickUntil(sim, predicate, maxSeconds = 120, dt = 0.1) {
   const steps = Math.ceil(maxSeconds / dt)
@@ -261,4 +262,36 @@ test('building: several house types, plans cancel with a full refund, built thin
   assert.equal(lounge.built, false)
   assert.deepEqual(s.stockpile.materials, mats, 'moving costs nothing')
   assert.ok(tickUntil(sim, () => lounge.built, 200), 'it goes up again')
+})
+
+test('roles: all six roles keep doing their work, trigger radio calls far out, and obey direct orders', () => {
+  const r = runRoleCheck('threshold')
+  for (const [k, v] of Object.entries(r.results)) assert.ok(v.ok, `${k}: ${JSON.stringify(v)}`)
+  assert.ok(r.ok)
+})
+
+test('big map is noticeably larger than small map, keeps v2 format, and is seed-reproducible', () => {
+  const small = generate('threshold', { size: 'small' })
+  const bigA = generate('threshold')
+  const bigB = generate('threshold')
+  assert.deepEqual(bigA, bigB)
+  assert.equal(bigA.version, 2)
+  assert.equal(small.version, 2)
+  assert.ok(bigA.rooms.length > small.rooms.length * 2, `rooms ${bigA.rooms.length} vs ${small.rooms.length}`)
+  const area = w => w.rooms.reduce((a, r) => a + r.w * r.d, 0)
+  assert.ok(area(bigA) > area(small) * 2, `floorArea ${area(bigA)} vs ${area(small)}`)
+  const maxD = w => Math.max(...w.rooms.map(r => r.distance))
+  assert.ok(maxD(bigA) > maxD(small) * 1.25, `maxDist ${maxD(bigA)} vs ${maxD(small)}`)
+})
+
+test('i18n: EN and RU define identical key sets for Round 5 additions', () => {
+  const src = readFileSync('src/game/i18n.js', 'utf8')
+  const enBlock = src.match(/const EN = \{([\s\S]*?)\n\}\n\nconst RU/)?.[1] ?? ''
+  const ruBlock = src.match(/const RU = \{([\s\S]*?)\n\}\n\nconst DICT/)?.[1] ?? ''
+  const keys = block => new Set([...block.matchAll(/'([^']+)':/g)].map(m => m[1]))
+  const en = keys(enBlock), ru = keys(ruBlock)
+  const missingRu = [...en].filter(k => !ru.has(k))
+  const missingEn = [...ru].filter(k => !en.has(k) && !k.startsWith('name.'))
+  assert.deepEqual(missingRu, [], `missing in RU: ${missingRu.join(', ')}`)
+  assert.deepEqual(missingEn, [], `missing in EN: ${missingEn.join(', ')}`)
 })

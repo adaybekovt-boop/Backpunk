@@ -76,7 +76,9 @@ function footprint({int, roll, pick, shuffle}, size = 'large') {
   // Spread anchors over the footprint. Simultaneous flood fill gives each
   // district a single connected region even around re-entrant boundaries.
   const queue = [],anchors=[]
-  const kinds = shuffle([...special,...Array(large ? int(16,24) : int(8,13)).fill('common')])
+  const kinds = shuffle(large
+    ? [...special, 'household', 'household', ...Array(int(14, 21)).fill('common')]
+    : [...special, ...Array(int(8, 13)).fill('common')])
   const capDist = large ? 34 : 18
   const tries = large ? 140 : 90
   for (const kind of kinds) {

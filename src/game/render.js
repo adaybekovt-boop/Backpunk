@@ -204,17 +204,27 @@ export function createGameRenderer(world, sim, camCtrl, { canvas, assets = creat
   let lastCullKey = ''
   const viewBounds = { x0: -Infinity, z0: -Infinity, x1: Infinity, z1: Infinity }
 
+  const frustum = new THREE.Frustum()
+  const projScreen = new THREE.Matrix4()
+  const tileBox = new THREE.Box3()
+  const tileMin = new THREE.Vector3()
+  const tileMax = new THREE.Vector3()
+
   function updateCulling(view) {
     const key = `${view.x.toFixed(1)}|${view.z.toFixed(1)}|${view.span.toFixed(1)}|${view.angle.toFixed(3)}|${innerWidth}x${innerHeight}`
     if (key === lastCullKey) return
     lastCullKey = key
+    const cam = camCtrl.camera
+    cam.updateMatrixWorld()
+    projScreen.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)
+    frustum.setFromProjectionMatrix(projScreen)
     const corners = [
       camCtrl.screenToWorld(0, 0),
       camCtrl.screenToWorld(innerWidth, 0),
       camCtrl.screenToWorld(0, innerHeight),
       camCtrl.screenToWorld(innerWidth, innerHeight)
     ]
-    const margin = Math.max(14, view.span * 0.22)
+    const margin = Math.max(8, view.span * 0.14)
     let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity
     for (const c of corners) {
       if (c.x < x0) x0 = c.x
@@ -228,7 +238,10 @@ export function createGameRenderer(world, sim, camCtrl, { canvas, assets = creat
     for (let i = 0; i < cullables.length; i++) {
       const m = cullables[i]
       const t = m.userData.tile
-      const show = t.x1 >= x0 && t.x0 <= x1 && t.z1 >= z0 && t.z0 <= z1
+      tileMin.set(t.x0, -0.5, t.z0)
+      tileMax.set(t.x1, 4.2, t.z1)
+      tileBox.set(tileMin, tileMax)
+      const show = frustum.intersectsBox(tileBox)
       if (m.visible !== show) m.visible = show
       if (show) vis++
     }
@@ -244,6 +257,8 @@ export function createGameRenderer(world, sim, camCtrl, { canvas, assets = creat
     peekCount = 0
 
     updateCulling(view)
+    // In the far top-down map overview, individual chairs are ~1 px wide; hide itemLayer for crisp speed.
+    itemLayer.visible = view.span <= VIEW.PLAY_MAX_SPAN * 1.15
 
     const choosing = s.phase === 'choose-base'
     baseSiteMarkers.forEach((m, i) => {
